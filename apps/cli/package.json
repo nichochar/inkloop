@@ -1,0 +1,21 @@
+{
+  "name": "@inkloop/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "inkloop command line client: send documents to the tablet, fetch pen reviews.",
+  "bin": {
+    "inkloop": "src/main.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@inkloop/core": "*",
+    "yaml": "^2.8.1"
+  }
+}

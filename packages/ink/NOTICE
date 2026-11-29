@@ -1,0 +1,18 @@
+@inkloop/ink
+Copyright 2026 Nicholas Charriere
+
+This package contains code derived from supernotelib 0.7.3
+(https://github.com/jya-dev/supernote-tool), Copyright (c) 2020 jya,
+licensed under the Apache License, Version 2.0. The Supernote X-series
+container parsing in src/mark.ts and the RATTA_RLE decoder and colour tables
+in src/rle.ts are TypeScript ports of supernotelib's parser.py, decoder.py,
+color.py, fileformat.py and converter.py (layer visibility).
+
+test/fixtures/upstream/ contains files from supernote-typescript
+(https://github.com/philips/supernote-typescript, commit 52dde1ec),
+licensed under the Apache License, Version 2.0 (copy in
+test/fixtures/upstream/LICENSE):
+  - digest-n5-20230015-test.mark
+  - stroke-n5-20260016-isolation-tools-colors-widths.note
+The matching *.pN.png files next to them are supernotelib 0.7.3 renders of
+those files, generated once for this package's tests.

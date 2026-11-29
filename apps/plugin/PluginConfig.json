@@ -1,0 +1,16 @@
+{
+  "name": "inkloop",
+  "desc": "Fetch new inkloop documents from your hub, and send your ink back with Done.",
+  "author": "Nicholas Charriere",
+  "iconPath": "assets/icon.png",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "pluginID": "hf133wbnlpgw3zli",
+  "pluginKey": "inkloop",
+  "jsMainPath": "index",
+  "uses-permissions": [
+    "plugin.permission.INTERNET",
+    "plugin.permission.FILE:READ",
+    "plugin.permission.FILE:WRITE"
+  ]
+}

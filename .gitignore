@@ -35,3 +35,10 @@ research-notes/*.log.*
 
 # External research tree (symlink off this repo); not part of inkloop
 prior-research
+
+# --- hub rebuild ---
+.wrangler/
+*.tsbuildinfo
+
+# --- real handwriting and device files: never commit ---
+private/

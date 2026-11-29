@@ -1,0 +1,22 @@
+{
+  "name": "@inkloop/press",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@inkloop/core": "*",
+    "@inkloop/ink": "*",
+    "@inkloop/render": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "pdf-lib": "^1.17.1",
+    "wrangler": "^4.169.1"
+  }
+}

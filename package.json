@@ -1,0 +1,28 @@
+{
+  "name": "inkloop",
+  "private": true,
+  "description": "inkloop: review anything with a pen on a Supernote Manta. Hub on Cloudflare Workers.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/cli",
+    "apps/hub",
+    "apps/press"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261127.1": true
+  }
+}

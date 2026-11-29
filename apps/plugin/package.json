@@ -1,0 +1,36 @@
+{
+  "name": "inkloop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "inkloop for Supernote: Fetch new documents from the hub, send your ink back with Done.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "bundle": "CI=1 react-native bundle --entry-file index.js --platform android --dev false --bundle-output build/check/inkloop.bundle --assets-dest build/check",
+    "build:js": "bash scripts/build-js.sh",
+    "build": "bash scripts/build.sh",
+    "setup-toolchain": "bash scripts/setup-toolchain.sh"
+  },
+  "dependencies": {
+    "react": "19.0.0",
+    "react-native": "0.79.2",
+    "react-native-fs": "2.20.0",
+    "sn-plugin-lib": "0.2.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@react-native-community/cli": "18.0.0",
+    "@react-native-community/cli-platform-android": "18.0.0",
+    "@react-native/babel-preset": "0.79.2",
+    "@react-native/metro-config": "0.79.2",
+    "@react-native/typescript-config": "0.79.2",
+    "@types/react": "^19.0.0",
+    "typescript": "5.8.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

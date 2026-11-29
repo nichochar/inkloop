@@ -1,0 +1,30 @@
+{
+  "name": "@inkloop/render",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./engine.wasm": "./wasm/inkloop_typst.wasm"
+  },
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@inkloop/core": "*",
+    "@mozilla/readability": "^0.6.0",
+    "hast-util-from-html": "^2.1.0",
+    "hast-util-to-mdast": "^10.1.4",
+    "linkedom": "^0.18.15",
+    "pdf-lib": "^1.17.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5"
+  },
+  "devDependencies": {
+    "@types/hast": "^3.0.5",
+    "@types/mdast": "^4.0.4"
+  }
+}

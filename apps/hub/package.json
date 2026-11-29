@@ -1,0 +1,28 @@
+{
+  "name": "@inkloop/hub",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker inkloop-hub: HTTP API, queue pipeline, cron, D1, R2, device transports, sinks.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "wrangler dev --persist-to .wrangler/state",
+    "db:migrate:local": "wrangler d1 migrations apply inkloop --local --persist-to .wrangler/state",
+    "test:unit": "vitest run --project unit",
+    "test:e2e": "vitest run --project e2e"
+  },
+  "dependencies": {
+    "@inkloop/core": "*",
+    "@inkloop/interpret": "*",
+    "zod": "^4.0.0",
+    "postal-mime": "^4.2.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@inkloop/ink": "*",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.169.1"
+  }
+}

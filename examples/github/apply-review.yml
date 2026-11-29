@@ -1,0 +1,139 @@
+# OPTIONAL. Address a pen review on the PR branch.
+#
+# The hub's `github_dispatch` sink sends a repository_dispatch of type
+# `inkloop_review` when a review is ready, with
+#   client_payload: { item_id, review_id, doc_id, title, status_url, context }
+# where `context` is what explain-pr.yml attached ({ repo, pr, head_sha, url }).
+# This workflow downloads the review bundle, lets Claude Code address the
+# feedback on the PR branch, pushes its commits and comments on the PR.
+# GitHub dispatches have no idempotency key, so a hub retry can deliver the
+# same review twice: the run skips a review_id it has already commented on.
+#
+# Only use this if you want an agent to act on the review without you asking.
+# Without it, the review still arrives as a PR comment (github_pr_comment sink)
+# and you can hand it to an agent yourself.
+
+name: Apply pen review
+
+on:
+  repository_dispatch:
+    types: [inkloop_review]
+
+concurrency:
+  # One run per PR at a time; a duplicate dispatch waits, then sees the marker and skips.
+  group: inkloop-apply-${{ github.event.client_payload.context.pr }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.event.client_payload.context.pr && github.event.client_payload.item_id
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    env:
+      ITEM_ID: ${{ github.event.client_payload.item_id }}
+      REVIEW_ID: ${{ github.event.client_payload.review_id }}
+      PR_NUMBER: ${{ github.event.client_payload.context.pr }}
+      REVIEW_DIR: ${{ github.workspace }}/.inkloop/review
+    steps:
+      - name: Check the payload and find the PR branch
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$ITEM_ID" =~ ^itm_[A-Za-z0-9]+$ ]] || { echo "::error::bad item_id"; exit 1; }
+          [[ "$REVIEW_ID" =~ ^rev_[A-Za-z0-9]+$ ]] || { echo "::error::bad review_id"; exit 1; }
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::bad context.pr"; exit 1; }
+          if gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate --jq '.[].body' | grep -qF "<!-- inkloop-applied:$REVIEW_ID -->"; then
+            echo "Review $REVIEW_ID was already applied; skipping the duplicate dispatch."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          pr=$(gh pr view "$PR_NUMBER" --json headRefName,isCrossRepository,state)
+          if [ "$(jq -r .state <<<"$pr")" != "OPEN" ] || [ "$(jq -r .isCrossRepository <<<"$pr")" = "true" ]; then
+            echo "PR #$PR_NUMBER is closed or from a fork; nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "branch=$(jq -r .headRefName <<<"$pr")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.skip != 'true'
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          fetch-depth: 0
+
+      - name: Download the review bundle
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          INKLOOP_URL: ${{ secrets.INKLOOP_URL }}
+          INKLOOP_TOKEN: ${{ secrets.INKLOOP_TOKEN }}
+        run: |
+          set -euo pipefail
+          base="${INKLOOP_URL%/}"
+          mkdir -p "$REVIEW_DIR/crops"
+          echo ".inkloop/" >> .git/info/exclude
+          auth=(-H "Authorization: Bearer ${INKLOOP_TOKEN}")
+          curl -sS --fail-with-body "${auth[@]}" "$base/v1/items/$ITEM_ID/review" -o "$REVIEW_DIR/response.json"
+          curl -sS --fail-with-body "${auth[@]}" "$base/v1/items/$ITEM_ID/review?format=md" -o "$REVIEW_DIR/summary.md"
+          jq 'del(.links)' "$REVIEW_DIR/response.json" > "$REVIEW_DIR/review.json"
+          # Signed links need no token; unsigned ones get it only when they point at the hub.
+          jq -r '.links.crops | to_entries[] | "\(.key)\t\(.value)"' "$REVIEW_DIR/response.json" |
+          while IFS=$'\t' read -r name url; do
+            [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::bad crop name"; exit 1; }
+            if [[ "$url" == "$base/"* && "$url" != *"sig="* ]]; then
+              curl -sS --fail "${auth[@]}" "$url" -o "$REVIEW_DIR/crops/$name"
+            else
+              curl -sS --fail "$url" -o "$REVIEW_DIR/crops/$name"
+            fi
+          done
+          rm "$REVIEW_DIR/response.json"
+
+      - name: Address the feedback
+        if: steps.pr.outputs.skip != 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: >-
+            --max-turns 60
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*)"
+          prompt: |
+            The reviewer read an explanation of PR #${{ env.PR_NUMBER }} on an e-ink tablet and wrote on it
+            with a pen. The review is in .inkloop/review/: start with summary.md, then review.json
+            (schema inkloop.review.v2). crops/ holds images of the actual handwriting.
+
+            - Handwriting transcriptions are model readings with a confidence. When confidence is not
+              "high", or quote_verified is false, open the crop image and read it yourself.
+            - `fields` hold the reviewer's ticked boxes and handwritten answers to the questions in the
+              explanation; treat them as decisions.
+            - `target.source_lines` refer to the explanation markdown, not to the code. Use the quote and
+              the surrounding text to find the code it is about.
+            - Make the code changes the review asks for on this branch. Commit in small commits with
+              clear messages. Do not push. Do not touch .inkloop/ except to write the file below.
+            - Where a note is illegible, ambiguous or asks a question, do not guess: list it.
+            Finally write .inkloop/response.md: a short PR comment listing what you changed (with commit
+            subjects), and the notes you did not act on and why.
+
+      # OPTIONAL: remove this step to review Claude's commits before they reach the PR.
+      - name: Push
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          BRANCH: ${{ steps.pr.outputs.branch }}
+        run: |
+          if [ -n "$(git log "origin/$BRANCH..HEAD" --oneline)" ]; then
+            git push origin "HEAD:$BRANCH"
+          fi
+
+      # The marker is what makes a duplicate dispatch skip; keep this step.
+      - name: Comment
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ -s .inkloop/response.md ] || echo "Claude made no summary of its changes." > .inkloop/response.md
+          printf '\n<!-- inkloop-applied:%s -->\n' "$REVIEW_ID" >> .inkloop/response.md
+          gh pr comment "$PR_NUMBER" --body-file .inkloop/response.md

@@ -1,0 +1,19 @@
+{
+  "name": "@inkloop/interpret",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "bakeoff": "node scripts/bakeoff.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@inkloop/core": "*",
+    "zod": "^4.0.0"
+  }
+}

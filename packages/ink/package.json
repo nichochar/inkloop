@@ -1,0 +1,20 @@
+{
+  "name": "@inkloop/ink",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@inkloop/core": "*",
+    "fast-png": "^8.0.0",
+    "fflate": "^0.8.2",
+    "pdf-lib": "^1.17.1"
+  }
+}

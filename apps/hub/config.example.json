@@ -1,0 +1,55 @@
+{
+  "public_base_url": "https://inkloop.nicholascharriere.com",
+  "device": {
+    "delivery": "dropbox",
+    "folder": "/Supernote/Document/Inkloop"
+  },
+  "inbox_folder": "/Inkloop/inbox",
+  "email": {
+    "allow_from": [
+      "nicholas@example.com"
+    ]
+  },
+  "dropbox_webhook": {
+    "allow_unsigned": false
+  },
+  "sinks": {
+    "notion": {
+      "type": "notion",
+      "parent_page_id": "0123456789abcdef0123456789abcdef"
+    },
+    "outbox": {
+      "type": "dropbox_folder",
+      "folder": "/Inkloop/outbox"
+    },
+    "pr": {
+      "type": "github_pr_comment",
+      "image_links": true,
+      "allowed_repos": [
+        "nicholascharriere/*"
+      ]
+    },
+    "ci": {
+      "type": "github_dispatch",
+      "event_type": "inkloop_review",
+      "allowed_repos": [
+        "nicholascharriere/inkloop"
+      ]
+    },
+    "agent": {
+      "type": "webhook",
+      "url": "https://agent.example.com/inkloop"
+    }
+  },
+  "routes": {
+    "review": []
+  },
+  "models": {
+    "transcribers": [
+      "claude-haiku-5-5",
+      "gemini-3.1-flash-lite"
+    ],
+    "tiebreak": "claude-sonnet-5-5",
+    "structure": "claude-sonnet-5-5"
+  }
+}

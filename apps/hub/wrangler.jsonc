@@ -1,0 +1,52 @@
+// inkloop-hub. NOT DEPLOYED: deployment and DNS are Nicholas's call.
+// Local: npm run db:migrate:local && npm run dev   (secrets in .dev.vars, see .dev.vars.example)
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "inkloop-hub",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  // "account_id": "REPLACE_ME",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+
+  // Production hostname, once Nicholas creates it:
+  // "routes": [{ "pattern": "inkloop.nicholascharriere.com", "custom_domain": true }],
+
+  "vars": {
+    // Non-secret settings as one JSON string, parsed by src/config.ts (zod, with
+    // defaults). A complete, tested example is in config.example.json.
+    "INKLOOP_CONFIG": "{}"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inkloop",
+      "database_id": "REPLACE_ME",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "inkloop-artifacts" }],
+
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "inkloop-jobs" }],
+    "consumers": [
+      {
+        "queue": "inkloop-jobs",
+        "max_batch_size": 10,
+        "max_batch_timeout": 1,
+        // Must equal QUEUE_MAX_RETRIES in src/pipeline/jobs.ts (checked by a test).
+        "max_retries": 5,
+        "dead_letter_queue": "inkloop-jobs-dlq"
+      }
+    ]
+  },
+
+  // Stateless typesetting and ink analysis (apps/press), called over RPC.
+  "services": [{ "binding": "PRESS", "service": "inkloop-press" }],
+
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

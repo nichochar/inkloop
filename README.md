@@ -1,162 +1,81 @@
 # inkloop
 
-Round-trip AI plans through a Supernote Manta. You write a plan, annotate it by hand on e-ink, and get the ink back as a review an agent can act on.
+Put anything worth reading with a pen onto a Supernote Manta, and get the ink back as something useful.
+
+- **Review**: an agent sends a plan, a PR explanation or a questionnaire. You annotate it by hand. The agent gets a structured review: what you marked, where (source lines), and what your notes say.
+- **Read**: you send an article, an email or a PDF. You get back an annotated PDF plus your highlights and notes as text, filed in Notion or Dropbox.
+
+Spec: [`docs/spec.md`](docs/spec.md). Setup and deployment: [`docs/setup.md`](docs/setup.md). Research behind the design: [`research-notes/inbox-outbox-research.md`](research-notes/inbox-outbox-research.md).
+
+**Status:** built and tested locally. Not deployed, and not yet run against a real Manta, real Dropbox or real model APIs. See "What is verified" in the setup guide.
 
 ## How it works
 
-1. An agent (or Nicholas) typesets a markdown plan into a 3:4 e-ink PDF (`inkloop push`).
-2. The PDF is uploaded to Dropbox `/Supernote/Document/Plans/` and syncs to the Manta.
-3. Nicholas annotates it on the Manta. The ink is stored in a sidecar file, `<name>.pdf.mark`. The PDF itself is not modified.
-4. After he syncs, the watcher (`inkloop watch`) sees the changed `.mark` and writes a review to the outbox: an annotated PDF, page and crop images, `summary.md`, and `manifest.json`.
-5. The agent reads the review from the outbox, or gets it from an optional webhook.
+```
+source -> typeset -> tablet -> ink -> Done -> interpret -> sinks
+```
 
-Full product spec: [`docs/spec-core-idea-and-requirements.md`](docs/spec-core-idea-and-requirements.md).
-Proposed Cloudflare design: [`docs/proposed-solution.md`](docs/proposed-solution.md).
+1. A **source** accepts a document: the HTTP API (CLI, agent skill, GitHub Action), email, a Dropbox inbox folder, or a URL.
+2. It is **typeset** for the Manta's 3:4 screen with a wide note margin. Task lists become tickable boxes, `answer` blocks become handwriting boxes, and every page gets a Done box.
+3. A **device transport** puts the PDF on the tablet: the Dropbox folder the Manta already syncs, or the inkloop plugin on the tablet.
+4. You annotate. Nothing happens until you tick **Done** on any page (or press Done in the plugin, or run `inkloop done <id>`).
+5. The ink is segmented deterministically, then vision models transcribe and classify it. Every model reading carries a confidence, and crops of your handwriting are kept as ground truth.
+6. **Sinks** deliver the result: a PR comment, a Notion page, a Dropbox folder, a webhook, a GitHub dispatch. Pulling by id always works.
 
 ## Repo layout
 
 | Path | What |
 |---|---|
-| `host/` | The live Python CLI and pipeline (`inkloop`) |
-| `workers/` | Cloudflare Workers (api / sync / render). Built and tested locally, **not deployed** |
-| `docs/` | Product spec and proposed solution |
-| `briefs/` | Design and implementation briefs |
-| `schemas/` | Review bundle schema (`review.v1.json`) |
-| `deploy/` | systemd user unit for the box watcher (`inkloop.service`) |
-| `PLAN.md` | Original build plan and design notes (background reading) |
+| `packages/core` | Shared types and schemas: the contract between everything else |
+| `packages/render` | Typesetting with Typst compiled to WebAssembly (markdown, HTML, text, PDF in) |
+| `packages/ink` | Supernote `.mark` parser, ink segmentation, crops, annotated PDF |
+| `packages/interpret` | Vision-model transcription and review assembly |
+| `apps/hub` | Worker `inkloop-hub`: API, email, queue pipeline, sources, device transports, sinks |
+| `apps/press` | Worker `inkloop-press`: stateless typesetting and ink analysis, no credentials |
+| `apps/cli` | The `inkloop` command |
+| `apps/plugin` | Supernote Manta plugin with Fetch and Done (separate install; unverified on device) |
+| `skill/inkloop` | Agent skill |
+| `examples/github` | Workflows: explain a PR to the tablet, apply the review |
 
-## Using the host pipeline
+## Quick start (local)
 
-### Prerequisites
-
-Python 3.12+, [`uv`](https://docs.astral.sh/uv/), `pandoc`, and `typst`, all on `PATH`.
-
-```sh
-cd host
-uv sync
-uv run inkloop --help
-```
-
-Every command below runs from `host/` as `uv run inkloop ...`. Global flags go **before** the subcommand: `inkloop [--config PATH] [-v] <command> ...`.
-
-### Config and data
-
-| What | Default | Override |
-|---|---|---|
-| Config (TOML, every key optional) | `~/.config/inkloop/config.toml` | `--config PATH` or `INKLOOP_CONFIG` |
-| Data dir | `~/inkloop` | `INKLOOP_HOME` |
-
-The data dir holds `state.sqlite`, `outbox/`, `plans/` (pushed PDFs), and `sources/` (copies of the plan markdown).
-
-The config file never holds secrets. To use Dropbox instead of a local folder:
-
-```toml
-# ~/.config/inkloop/config.toml
-transport = "dropbox"
-upload_outbox = true      # optional: also mirror reviews to /Inkloop/outbox in Dropbox
-```
-
-### Dropbox credentials
-
-`inkloop auth` uses OAuth PKCE with paste-the-code. There is no app secret, and the app's redirect URI stays empty. It writes `~/.config/inkloop/dropbox.secrets` (mode 0600), which contains `DROPBOX_APP_KEY` and `DROPBOX_REFRESH_TOKEN`. **Never print this file and never commit it.**
+Needs Node 22.18 or later.
 
 ```sh
-uv run inkloop auth --dry-run   # print the App Console checklist and an example URL; writes nothing
-uv run inkloop auth             # print URL, open it in any browser, paste the code back
-uv run inkloop auth --force     # replace existing credentials (same app only)
-```
-
-For the App Console setup (Full Dropbox, development app, the three `files.*` scopes, **Allow public clients**), see [`host/docs/dropbox-credentials.md`](host/docs/dropbox-credentials.md).
-
-To mint a token for a **second** Dropbox app (for example the Cloudflare one) without touching the box token:
-
-```sh
-uv run inkloop auth --app-key <APP_KEY> --secrets-file ~/.config/inkloop/dropbox-cloud.secrets
-```
-
-Never run `--force` against the default `dropbox.secrets` with a different app's key. That overwrites the box's live token.
-
-### Push a plan
-
-```sh
-uv run inkloop push plan.md            # typeset to ~/inkloop/plans/<date>--<slug>--<id>.pdf
-uv run inkloop push plan.md --upload   # also upload to /Supernote/Document/Plans/
-```
-
-`--upload` requires credentials. The upload is add-only: it never overwrites an existing file. Other options: `--out`, `--title`, `--doc-id`, `--revision`.
-
-### Watch for ink
-
-```sh
-uv run inkloop watch                   # long-running; 90 s debounce by default (--debounce N)
-uv run inkloop -v watch --once         # one iteration; processes pending marks immediately
-uv run inkloop watch --local-root DIR  # use a local folder (acts as Dropbox "/") instead of Dropbox
-```
-
-`-v` is a global flag, so it goes before `watch`. The box runs the watcher as a service from `deploy/inkloop.service`.
-
-**Daily use:** close the PDF on the Manta before you tap sync.
-
-### Render and deliver by hand
-
-```sh
-uv run inkloop render plan.pdf plan.pdf.mark [--source plan.md] [--out DIR] [--all-pages]
-uv run inkloop deliver ~/inkloop/outbox/<doc_id>/<review_id>
-```
-
-### Review output
-
-Local: `~/inkloop/outbox/<doc_id>/<review_id>/`
-
-```
-annotated.pdf   original + flattened ink
-summary.md      paste-ready summary (marks.md is an identical copy)
-manifest.json   inkloop.review.v1 payload (schema: schemas/review.v1.json)
-pages/          composited page images
-crops/          one image per marked region and note/target pair
-```
-
-Dropbox mirror (only when `upload_outbox = true`): `/Inkloop/outbox/<doc_id>/<review_id>/`.
-
-### Webhook (optional)
-
-With no URL configured, reviews go to the outbox only.
-
-- URL: `INKLOOP_WEBHOOK_URL`, else config `webhook_url` (env wins).
-- HMAC secret: `INKLOOP_WEBHOOK_SECRET`, else the 0600 file at config `webhook_secret_file`.
-- Headers: `X-Inkloop-Signature: sha256=<hex HMAC-SHA256 of the body>` and `Idempotency-Key: <review_id>`.
-
-### Dropbox safety rails (enforced in code)
-
-- Path allowlist: `/Supernote` and `/Inkloop` only. The account root is never listed.
-- New PDFs go only under `/Supernote/Document/Plans/`, in add mode with no overwrite.
-- The host never writes, moves, or deletes `.mark` files.
-
-## Cloudflare workers (not deployed)
-
-`workers/` holds the api, sync, and render Workers. They are built and tested locally with wrangler and miniflare, including golden tests against a gitignored real `.mark` fixture. **They are not deployed.** Don't run `wrangler login` or `wrangler deploy`.
-
-Shadow mode is the default (`INKLOOP_SHADOW=1`): plans are typeset and rendered into D1/R2, and nothing is written under `/Supernote`.
-
-- Local setup and test commands: [`workers/README.md`](workers/README.md)
-- Curl-only agent skill: [`workers/skill/SKILL.md`](workers/skill/SKILL.md)
-
-## Tests
-
-```sh
-# host
-cd host && uv run pytest
-
-# workers
-cd workers
 npm install
-npm test
+npm test            # every package
 npm run typecheck
-npm run test:integration   # starts `inkloop serve` and runs the sync tests against it
 ```
 
-`test:integration` uses the real handwriting fixture if it is present. That fixture (`host/tests/fixtures/real/`) and the local `reviews/` directory are gitignored. **Never commit them.**
+Run the hub and press locally:
 
-## Security
+```sh
+npm run db:migrate:local -w @inkloop/hub
+npm run dev -w @inkloop/press     # terminal 1
+npm run dev -w @inkloop/hub       # terminal 2
+```
 
-This repo is meant to stay private. Even so, never commit `*.secrets`, `.dev.vars`, `.env`, tokens, or handwriting fixtures.
+Use the CLI:
+
+```sh
+npm link -w @inkloop/cli
+inkloop login --url http://localhost:8787
+inkloop send plan.md --kind plan
+inkloop send https://example.com/article
+inkloop list
+inkloop review <id> --download ./review
+```
+
+## Writing documents that review well
+
+- Markdown, GitHub-flavoured. Keep it under about 10 tablet pages (250 to 300 words each).
+- `- [ ] option` becomes a box you can tick.
+- A fenced block with language `answer` (optionally `lines=6`) becomes a ruled box for a handwritten answer.
+- Remote images are not fetched. Inline them as `data:` URIs or leave them out.
+
+## Safety rails
+
+- Dropbox access is limited in code to `/Supernote` and `/Inkloop`. PDFs are added, never overwritten. `.mark` files are never written, moved or deleted.
+- Untrusted input (markdown, PDFs, `.mark` bytes) is processed in `inkloop-press`, which holds no credentials.
+- Tokens are stored hashed, scoped (`submit`, `read`, `device`, `admin`) and revocable one by one.
+- Never commit `.dev.vars`, `*.secrets`, tokens, or real handwriting.

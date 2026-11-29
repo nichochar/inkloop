@@ -1,0 +1,31 @@
+# Copy to .dev.vars for `npm run dev`. Every value is optional: the hub boots
+# without them and /healthz lists what is unconfigured. Never commit .dev.vars.
+
+# Bootstrap admin credential (mint real tokens with POST /v1/tokens).
+INKLOOP_ADMIN_TOKEN=
+# HMAC key for expiring file links (any long random string). Without it, crop
+# links in GitHub comments and Notion are omitted.
+FILE_SIGNING_KEY=
+
+# Dropbox app (refresh token from the PKCE flow): device transport, inbox
+# folder source, dropbox_folder sink. APP_SECRET verifies webhooks; without it
+# webhooks are refused (unless dropbox_webhook.allow_unsigned) and the 5-minute
+# cron poll does the work.
+DROPBOX_APP_KEY=
+DROPBOX_REFRESH_TOKEN=
+DROPBOX_APP_SECRET=
+
+# Model providers for @inkloop/interpret.
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
+
+# Sinks: github_pr_comment and github_dispatch (fine-grained token with
+# Pull requests: write / Contents: write on the target repos), notion (internal
+# integration shared with the parent page), webhook (Standard Webhooks secret,
+# whsec_<base64> or any string).
+GITHUB_TOKEN=
+NOTION_TOKEN=
+WEBHOOK_SECRET=
+
+# Optional settings JSON (see config.example.json); wrangler.jsonc sets "{}".
+# INKLOOP_CONFIG={"public_base_url":"http://localhost:8787","email":{"allow_from":["you@example.com"]}}
