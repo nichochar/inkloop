@@ -1,0 +1,16 @@
+# Gap research notes (2026-11-27)
+
+Scratch notes backing PLAN.md. Confirmed = read in a primary source this session.
+
+- Tweet (via api.fxtwitter.com mirror; x.com returned 402): @huntie, 2026-11-27, "My favourite way to review agent plans ☕️", 2 photos = prior-research/a.jpg, b.jpg (typeset proposal PDF on Manta; X-out of a block, strike-through, bracket + "rewrite" margin note).
+- Install (confirmed, docs.supernote.com/en/first-plugin): copy `build/outputs/plugin.snplg` to `MyStyle`, Settings → Apps → Plugins → Add Plugin. No adb mentioned. Folder is `MyStyle` (sn-copilot README says "MyStyles": typo).
+- Permissions (confirmed, /en/plugin-base/permission): FILE:READ / FILE:WRITE / FILE:DELETE scoped to Document, EXPORT, INBOX, MyStyle, Note, SCREENSHOT; INTERNET for any network; private dir `.../files/plugins/<pluginID>` free. Declared in PluginConfig.json `uses-permissions`; runtime requestPermission (allow once / always / deny).
+- superclaude (MIT): JS-only build `npm run build:plugin`, "No Android SDK is needed", requires Chauvet 3.30+, tested on Manta; install via MyStyle (USB, Browse & Access, or Supernote Cloud); calls Anthropic API directly from tablet (so INTERNET + fetch works, incl. file upload).
+- Firmware (confirmed, support.supernote.com changelog for Manta & Nomad): 3.31.45 (Oct 20 2026) and 3.30.45 (Oct 12 2026) both list "Added plugin functionality" for Note & Document, sync-conflict detection, exported-PDF annotation offset fix.
+- eReadersForum (May 2026, beta era): Windows transfer straightforward; Mac needs Android File Transfer. Likely origin of "needs Win/Mac + USB".
+- Dropbox on device (confirmed, support.supernote.com/transfer-files): Settings → Drive → Dropbox → Authorize → Select Folders to Sync (subfolders selectable) → Save → tap sync icon in top bar. Manual trigger. Auto Sync documented only for Supernote Cloud.
+- Supernote X manual: sync creates a "Supernote" folder in Dropbox root; don't rename/move. Subfolder names under it NOT confirmed (assume mirrors device: Document/, EXPORT/...).
+- .mark (obsidian-supernote-annotations, GPL): ink stored in sidecar `<name>.pdf.mark` beside PDF; PDF never modified; matched by name only (rename orphans ink); strokes in screen coords (1920×2560 on Manta) with PDF aspect-fit centered; device writes an empty .mark just from opening a PDF; page mapping via footer `PAGE` keys (only annotated pages present).
+- supernotelib 0.7.3 (Apache-2.0, pip source inspected): parser reads 4-byte filetype; converter has `_get_mark_layer_visibility` (layers of type 'MARK') → can render mark-file layers to PNG. Manta = `APPLY_EQUIPMENT == 'N5'`, 1920×2560. Not verified on a real 3.31 .mark file.
+- SDK: generateCurrentDocImage(page, pngPath, size≤5120, type) – unclear if handwriting included. getMarkPages(filePath), generateMarkThumbnails(markPath,...), getElements(page, path) for NOTE/DOC, recognizeElements(elements, size) → string. saveCurrentNote is NOTE-only; no documented DOC save.
+- Dropbox webhooks (docs.dropboxapi.com/dropbox-api/docs/webhooks): GET challenge echo, POST has only account ids, must call list_folder/continue, 10 s response, X-Dropbox-Signature HMAC. Longpoll: notify.dropboxapi.com, timeout 30–480 s (forum moderator, files.stone).

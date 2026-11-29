@@ -1,0 +1,30 @@
+# inkloop-render — Worker fronting one Cloudflare Container that runs
+# `inkloop serve` (pandoc + typst + supernotelib + PyMuPDF). NOT DEPLOYED.
+# No secrets, no route, no workers.dev: reached only from inkloop-sync.
+name = "inkloop-render"
+main = "src/index.ts"
+compatibility_date = "2026-11-27"
+# account_id = "REPLACE_ME"
+
+workers_dev = false
+preview_urls = false
+
+[[containers]]
+class_name = "RenderContainer"
+image = "./Dockerfile"
+# Build context = repo root, so the image can COPY host/. The allow-list
+# .dockerignore at the repo root keeps fixtures, secrets and logs out.
+image_build_context = "../../.."
+# Hard cap: one renderer (raise to 2 at most). Idle shutdown is `sleepAfter`
+# on the RenderContainer class (90 s), not a wrangler field.
+max_instances = 1
+# basic = 1 GiB memory per the design doc (§2). Re-measure cold start and memory; use standard-1 if renders OOM.
+instance_type = "basic"
+
+[[durable_objects.bindings]]
+name = "RENDER_CONTAINER"
+class_name = "RenderContainer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RenderContainer"]

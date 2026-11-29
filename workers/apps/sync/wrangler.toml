@@ -1,0 +1,51 @@
+# inkloop-sync — PRIVATE Worker + Durable Object. NOT DEPLOYED.
+# It has no route and no workers.dev / preview URL: only inkloop-api reaches it,
+# via a service binding. It is the ONLY Worker that holds Dropbox secrets:
+#   wrangler secret put DROPBOX_APP_KEY        (later, by Nicholas, under his login)
+#   wrangler secret put DROPBOX_REFRESH_TOKEN  (PKCE refresh token of the new inkloop-cloud app)
+#   wrangler secret put DROPBOX_APP_SECRET     (only for webhook signature checks)
+# Deploys of this Worker are Nicholas-only (see design §4 item 4).
+name = "inkloop-sync"
+main = "src/index.ts"
+compatibility_date = "2026-11-27"
+# account_id = "REPLACE_ME"
+
+workers_dev = false
+preview_urls = false
+
+[vars]
+# Shadow mode: typeset/render and write D1 + R2, but NEVER write under /Supernote
+# (and, by default, nothing to Dropbox at all). Flip to "0" only at cutover.
+INKLOOP_SHADOW = "1"
+INKLOOP_SHADOW_OUTBOX = "0"
+DEBOUNCE_SECONDS = "90"
+DROPBOX_ACCOUNT_LABEL = "default"
+
+# Full-scan safety net (design §3 step 6).
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[durable_objects.bindings]]
+name = "SYNC_DO"
+class_name = "SyncCoordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncCoordinator"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "inkloop"
+database_id = "REPLACE_ME"
+migrations_dir = "../../schema/d1"
+
+[[r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "inkloop-artifacts"
+
+# Renderer (Container behind the inkloop-render Worker). For local dev without
+# Docker, set RENDER_URL=http://127.0.0.1:8080 in .dev.vars and run
+# `uv run inkloop serve --port 8080` in host/; RENDER_URL wins over this binding.
+[[services]]
+binding = "RENDER"
+service = "inkloop-render"

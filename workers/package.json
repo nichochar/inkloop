@@ -1,0 +1,30 @@
+{
+  "name": "inkloop-workers",
+  "private": true,
+  "description": "inkloop on Cloudflare: inkloop-api, inkloop-sync, inkloop-render. NOT DEPLOYED.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev:api": "wrangler dev -c apps/api/wrangler.toml -c apps/sync/wrangler.toml --persist-to .wrangler/state",
+    "dev:sync": "wrangler dev -c apps/sync/wrangler.toml --persist-to .wrangler/state",
+    "db:migrate:local": "wrangler d1 migrations apply inkloop --local -c apps/api/wrangler.toml --persist-to .wrangler/state",
+    "mint:local": "node scripts/mint-token.mjs",
+    "test:integration": "node scripts/integration.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.1",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.169.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261127.1": true
+  }
+}

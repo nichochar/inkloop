@@ -1,0 +1,10 @@
+# Repo-root .dockerignore (build context of workers/apps/render/Dockerfile).
+# Allow-list: only host/ sources reach the image. Never fixtures, secrets, logs, venvs.
+*
+!host/pyproject.toml
+!host/uv.lock
+!host/README.md
+!host/inkloop/
+!host/templates/
+**/__pycache__
+**/*.pyc

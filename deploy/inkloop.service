@@ -1,0 +1,27 @@
+# inkloop watcher (stub; M3). Install as a *user* unit:
+#   cp deploy/inkloop.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now inkloop
+# Requires ~/.config/inkloop/config.toml with transport = "dropbox" and a 0600
+# ~/.config/inkloop/dropbox.secrets written by `inkloop auth` (not yet implemented).
+# Never put tokens in Environment= lines.
+
+[Unit]
+Description=inkloop: Supernote .mark watcher -> review outbox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/inkloop-src/host
+ExecStart=/usr/bin/env uv run --frozen inkloop watch
+Restart=on-failure
+RestartSec=30
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h/inkloop %h/.config/inkloop %h/.cache/uv
+UMask=0077
+
+[Install]
+WantedBy=default.target

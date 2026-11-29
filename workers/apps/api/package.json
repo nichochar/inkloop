@@ -1,0 +1,7 @@
+{
+  "name": "@inkloop/api",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": { "@inkloop/shared": "*" }
+}
