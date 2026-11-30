@@ -3,6 +3,7 @@ import type { Env } from "../env.ts";
 import type { ItemRow } from "../db.ts";
 import { hashToken, timingSafeEqual, TOKEN_PREFIX } from "../lib/crypto.ts";
 import { HttpError, json, type Params } from "../lib/http.ts";
+import { apiResource } from "../oauth/resources.ts";
 import { hit, LIMITS } from "./limits.ts";
 import type { ApiCtx } from "./index.ts";
 
@@ -14,50 +15,98 @@ export interface Principal {
   tokenId: string | null;
   name: string;
   scopes: ReadonlySet<Scope>;
+  /**
+   * Sees every item, not only the ones it submitted. Set on tokens issued
+   * through the OAuth flow, which the owner approved for his own clients;
+   * minted tokens (CI, automation) keep seeing only their own items.
+   */
+  seesAll: boolean;
+  /**
+   * Stable namespace for rate limits and idempotency keys: a minted token's
+   * id, or "owner" for OAuth tokens, whose ids rotate every hour (a retry
+   * after a refresh still finds the first item, and limits stay put).
+   */
+  key: string;
 }
 
 export const isAdmin = (p: Principal) => p.scopes.has("admin");
+
+/** The owner's OAuth tokens share one namespace for limits and idempotency. */
+export const OWNER_KEY = "owner";
 
 interface TokenRow {
   id: string;
   name: string;
   scopes: string;
   last_used_at: number | null;
+  sees_all: 0 | 1;
+  resource: string | null;
+  grant_id: string | null;
 }
 
 /**
  * Who presents this `Authorization` header, or null. The bootstrap
  * `INKLOOP_ADMIN_TOKEN` is compared in constant time; other tokens are looked
  * up by hash. Needs only D1, so it works even when the config is invalid.
+ *
+ * `audience` is the resource being called (`<base>` for the HTTP API,
+ * `<base>/mcp` for MCP). A token issued for another resource (RFC 8707) is
+ * refused; minted tokens have no audience and work on both. Only `/healthz`
+ * omits it, and it reveals nothing that depends on it.
  */
 export async function resolvePrincipal(
   req: Request,
   env: Env,
   now: number,
+  audience?: string,
 ): Promise<{ principal: Principal; row: TokenRow | null } | null> {
   const m = /^Bearer\s+(\S{1,256})$/i.exec(req.headers.get("authorization") ?? "");
   if (!m) return null;
   const presented = m[1]!;
   const admin = env.INKLOOP_ADMIN_TOKEN;
   if (admin && timingSafeEqual(presented, admin)) {
-    return { principal: { tokenId: null, name: "bootstrap-admin", scopes: new Set(SCOPES) }, row: null };
+    return { principal: { tokenId: null, name: "bootstrap-admin", scopes: new Set(SCOPES), seesAll: true, key: "admin" }, row: null };
   }
   if (!presented.startsWith(TOKEN_PREFIX)) return null;
   const row = await env.DB.prepare(
-    `SELECT id, name, scopes, last_used_at FROM tokens
+    `SELECT id, name, scopes, last_used_at, sees_all, resource, grant_id FROM tokens
       WHERE token_hash = ?1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)`,
   )
     .bind(await hashToken(presented), now)
     .first<TokenRow>();
   if (!row) return null;
-  return { principal: { tokenId: row.id, name: row.name, scopes: new Set(row.scopes.split(/\s+/).filter(Boolean) as Scope[]) }, row };
+  if (audience !== undefined && row.resource !== null && row.resource !== audience) return null;
+  const principal: Principal = {
+    tokenId: row.id,
+    name: row.name,
+    scopes: new Set(row.scopes.split(/\s+/).filter(Boolean) as Scope[]),
+    seesAll: row.sees_all === 1,
+    key: row.grant_id ? OWNER_KEY : row.id,
+  };
+  return { principal, row };
 }
 
-/** Resolve the bearer token and require one of `anyOf` (admin satisfies every scope). */
-export async function authenticate(req: Request, hub: Hub, anyOf: readonly Scope[], exec?: ExecutionContext): Promise<Principal> {
+/** Throws 403 unless the principal has one of `anyOf` (admin satisfies every scope). */
+export function requireScope(p: Principal, anyOf: readonly Scope[]): void {
+  if (!isAdmin(p) && !anyOf.some((s) => p.scopes.has(s))) {
+    throw new HttpError(403, "forbidden", `token needs scope ${anyOf.join(" or ")}`);
+  }
+}
+
+/**
+ * Resolve the bearer token for `audience` (default: the HTTP API), count the
+ * request against the token's rate limit, and require one of `anyOf`.
+ */
+export async function authenticate(
+  req: Request,
+  hub: Hub,
+  anyOf: readonly Scope[],
+  exec?: ExecutionContext,
+  audience: string = apiResource(hub),
+): Promise<Principal> {
   if (!/^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "")) throw new HttpError(401, "unauthorized", "missing or malformed bearer token");
   const now = hub.now();
-  const found = await resolvePrincipal(req, hub.env, now);
+  const found = await resolvePrincipal(req, hub.env, now, audience);
   const principal = found?.principal ?? null;
   const row = found?.row;
   if (row && (!row.last_used_at || row.last_used_at < now - 60_000)) {
@@ -66,20 +115,18 @@ export async function authenticate(req: Request, hub: Hub, anyOf: readonly Scope
     else await touch;
   }
   if (!principal) throw new HttpError(401, "unauthorized", "unknown, expired or revoked token");
-  await hit(hub, `tok:${principal.tokenId ?? "admin"}`, LIMITS.tokenRequestsPerMinute, 60_000);
-  if (!isAdmin(principal) && !anyOf.some((s) => principal.scopes.has(s))) {
-    throw new HttpError(403, "forbidden", `token needs scope ${anyOf.join(" or ")}`);
-  }
+  await hit(hub, `tok:${principal.key}`, LIMITS.tokenRequestsPerMinute, 60_000);
+  requireScope(principal, anyOf);
   return principal;
 }
 
-/** A token sees only items it submitted, unless it is admin. */
+/** Minted tokens see only the items they submitted; admin and the owner's OAuth tokens see all. */
 export function canSee(p: Principal, item: ItemRow): boolean {
-  return isAdmin(p) || (p.tokenId !== null && item.owner_token_id === p.tokenId);
+  return isAdmin(p) || p.seesAll || (p.tokenId !== null && item.owner_token_id === p.tokenId);
 }
 
 /** Who the presented token is: for the CLI's `inkloop whoami` and config checks. */
 export async function whoami(req: Request, _params: Params, ctx: ApiCtx): Promise<Response> {
   const p = await authenticate(req, ctx.hub, SCOPES, ctx.exec);
-  return json({ token_id: p.tokenId, name: p.name, scopes: [...p.scopes], admin: isAdmin(p) });
+  return json({ token_id: p.tokenId, name: p.name, scopes: [...p.scopes], admin: isAdmin(p), sees_all: isAdmin(p) || p.seesAll });
 }

@@ -21,7 +21,7 @@ source -> Item (received) -> typeset (rendered) -> device transport (delivered)
        -> interpret (reviewed) -> sinks (deliveries)
 ```
 
-- A **source** authenticates and normalises input into an Item. Sources: HTTP API, email, Dropbox inbox folder, URL fetch.
+- A **source** authenticates and normalises input into an Item. Sources: HTTP API (and the MCP endpoint, which calls the same code), email, Dropbox inbox folder, URL fetch.
 - **Typeset** turns markdown, HTML or a PDF into a 3:4 PDF for the Manta, page images, and a layout map.
 - A **device transport** moves the PDF to the tablet and the ink back. Transports: Dropbox (works today), the Manta plugin (HTTPS, unverified on device).
 - **Done is explicit.** Every page footer carries a small "Done" box; ink in it on any page finishes the item. The plugin's Done button and `inkloop done <id>` do the same. Ink without Done only moves the item to `annotating`; nothing is interpreted or sent. After a review exists, later ink is stored but starts nothing: a second review needs an explicit signal (the plugin button or `inkloop done`), so a ticked box never re-sends on every sync.
@@ -37,17 +37,17 @@ source -> Item (received) -> typeset (rendered) -> device transport (delivered)
 | `packages/ink` | `.mark` parser, ink segmentation, compositing, crops, annotated PDF | none |
 | `packages/interpret` | Prompts, model providers, review assembly, summary and notes rendering | none (keys passed in) |
 | `apps/press` | Worker `inkloop-press`: stateless heavy lifting (render + ink). R2 binding only. Called over a service binding (RPC) | none |
-| `apps/hub` | Worker `inkloop-hub`: HTTP API, email handler, queue consumer, cron, D1, R2, sources, transports, sinks, model calls | Dropbox, model keys, GitHub, Notion, signing key |
-| `apps/cli` | `inkloop` command line client | user token in `~/.config/inkloop/config.json` |
+| `apps/hub` | Worker `inkloop-hub`: HTTP API, MCP endpoint, OAuth authorization server, email handler, queue consumer, cron, D1, R2, sources, transports, sinks, model calls | Dropbox, model keys, GitHub, Notion, signing key, owner password |
+| `apps/cli` | `inkloop` command line client | token (and, after a browser login, a refresh token) in `~/.config/inkloop/config.json` |
 | `apps/plugin` | Supernote Manta plugin: Fetch and Done buttons | device token |
-| `skill/` | Agent skill (uses the CLI, falls back to curl) | |
+| `skill/` | Agent skill (uses the MCP tools, falls back to the CLI, then curl) | |
 | `examples/github/` | GitHub Action: explain a PR and send it; post the review back | |
 
 Two Workers, not one: untrusted input (markdown, PDFs, `.mark` bytes) and the memory-heavy WASM run in `press`, which holds no credentials and has no reason to talk to the internet. `hub` holds every credential and never parses hostile binary formats.
 
 ## 4. Data
 
-**D1 tables** (hub): `tokens`, `items`, `ink` (observations), `reviews`, `deliveries`, `inbound` (dedupe), `kv` (cursors, small state), `events` (append-only audit trail per item).
+**D1 tables** (hub): `tokens`, `items`, `ink` (observations), `reviews`, `deliveries`, `inbound` (dedupe), `kv` (cursors, small state), `events` (append-only audit trail per item), `rate_limits`, and for OAuth `oauth_clients`, `oauth_grants`, `oauth_codes`, `oauth_refresh_tokens`.
 
 **Item status**: `received -> rendered -> delivered -> annotating -> done -> reviewed`, plus `failed` and `cancelled`. Every transition writes an `events` row with a reason, so "why is this stuck" is one query (`GET /v1/items/:id` returns the trail).
 
@@ -105,7 +105,10 @@ items/<itemId>/reviews/<reviewId>/notes.md
 
 ## 8. HTTP API (hub)
 
-Bearer tokens, hashed in D1, scopes: `submit`, `read`, `device`, `admin`. A token sees only items it submitted unless it has `admin`.
+Bearer tokens, hashed in D1, scopes: `submit`, `read`, `device`, `admin`. Two kinds:
+
+- **Minted** (`POST /v1/tokens`, `inkloop token create`): for CI and automation. Long-lived, no audience. Sees only the items it submitted unless it has `admin`.
+- **OAuth** (section 8.2): the owner's own clients, approved in a browser. One hour, refreshed with a rotating refresh token, bound to one resource (`<hub>/mcp` or `<hub>`), and flagged `sees_all`: they see every item, so a document sent from one client can be picked up from another. They never get `device` or `admin`.
 
 ```
 POST /v1/items                 submit (JSON or multipart). Idempotency-Key honoured. Returns {id, status, status_url}
@@ -120,9 +123,46 @@ POST /v1/device/ack            plugin: PDF saved on device
 POST /v1/device/ink            plugin: upload .mark for a doc, optional done=true
 POST /v1/hooks/dropbox         Dropbox webhook (doorbell only)
 POST /v1/tokens, DELETE /v1/tokens/:id     admin
+GET  /v1/oauth/grants, DELETE /v1/oauth/grants/:id   admin: OAuth approvals; revoking one revokes its tokens
+GET  /v1/whoami                token id, name, scopes, admin, sees_all
 ```
 
 Submit body: `title`, `kind`, `profile`, exactly one of `markdown` | `html` | `text` | `url` | `pdf_base64` (or a multipart file part), `reply_to[]` (names of configured sinks), `context` (opaque JSON returned in the review), `thread_key`, `source_label`.
+
+### 8.1 MCP endpoint
+
+`/mcp`, Streamable HTTP, stateless: every request authenticates its bearer token and is answered by a fresh server, with no session and nothing kept between requests (no Durable Object, no KV). The official TypeScript SDK (`@modelcontextprotocol/server` v2) serves the 2026-07-28 revision (per-request `_meta`, `server/discover`) and, for 2025-era clients, the stateless `initialize` fallback. Tokens must carry `read` or `submit` and, if they have an audience, it must be `<hub>/mcp`. Requests from a browser `Origin` other than the hub's own or a loopback page are refused.
+
+| Tool | Calls (same function as) | |
+|---|---|---|
+| `send_to_tablet` | `POST /v1/items` | `title`, `kind`, `profile`, exactly one of `markdown`, `text`, `url` (a page or a PDF the hub fetches), `context`, `thread_key`, `reply_to`. The idempotency key is a hash of the arguments, like the CLI's |
+| `get_review` | `GET /v1/items/:id/review` and `?format=md` | Summary, then the review JSON; `crops: "uncertain" \| "all"` adds crops as image content (at most 20 images, 5 MB) |
+| `get_status` | `GET /v1/items/:id` | Status, event trail, deliveries |
+| `list_items` | `GET /v1/items` | `status`, `profile`, `limit`, `before` |
+| `cancel_item` | `POST /v1/items/:id/cancel` | |
+
+The server's `instructions` and the tool descriptions carry the document contract (`DOCUMENT_CONTRACT` in `packages/core/src/contract.ts`, also section 1 of the skill, checked by a test) and the rules: reviews take hours, send once, report the full id and stop, never poll; model readings are guesses and the crop is ground truth. PDFs come only by URL; there is no base64 upload through a tool argument.
+
+### 8.2 OAuth
+
+The hub is its own OAuth 2.1 authorization server, following the MCP authorization spec (2026-07-28):
+
+```
+GET  /.well-known/oauth-protected-resource/mcp   RFC 9728, resource <hub>/mcp
+GET  /.well-known/oauth-protected-resource       RFC 9728, resource <hub> (the HTTP API)
+GET  /.well-known/oauth-authorization-server     RFC 8414
+POST /oauth/register                             RFC 7591 (public clients only)
+GET  /oauth/authorize, POST /oauth/authorize     the owner's approval page
+POST /oauth/token                                authorization_code (PKCE S256), refresh_token
+POST /oauth/revoke                               RFC 7009
+```
+
+- **Clients**: Client ID Metadata Documents (an https `client_id` the hub fetches: public hosts only, no redirects, 10 KB, cached per `Cache-Control`, 5 minutes to 24 hours) or dynamic registration. All are public clients; PKCE S256 is required.
+- **Redirect URIs**: exact match; https, `http://` loopback (`127.0.0.1`, `[::1]`, `localhost`, any port at run time, RFC 8252), or a private-use scheme (`cursor://...`). Problems with the client or redirect URI are shown on the page, never redirected.
+- **Approval**: a server-rendered page shows the client (its name, and for a metadata document the host it was fetched from), where it returns, a warning for loopback redirects, and what it may do. The owner proves himself with `OWNER_PASSWORD` (constant-time check; 5 attempts per IP per 15 minutes and 20 per hour hub-wide), after which an HttpOnly, Secure, SameSite=Lax cookie signed with a key derived from a random per-hub secret and the password keeps the browser recognised for 30 days. CSRF: a SameSite=Strict nonce cookie plus a form token MACed over the nonce, an expiry and the exact request; the POST must also come from the hub's own origin. The page cannot be framed. Without `OWNER_PASSWORD` (or with one under 12 characters) the endpoint refuses everything.
+- **Codes**: single use, two minutes; a second redemption revokes what the first produced. Responses carry `state` and `iss` (RFC 9207).
+- **Tokens**: access tokens are `tokens` rows (one hour, `sees_all`, audience = the requested `resource`, default `<hub>/mcp`). Refresh tokens last 30 days from their last use and rotate; presenting a used one revokes the whole grant. The 401 from `/mcp` carries `WWW-Authenticate: Bearer resource_metadata=..., scope="submit read"`.
+- **Idempotency and limits**: the owner's OAuth tokens share one namespace (`owner`) for rate limits and idempotency keys, since their ids rotate.
 
 ## 9. Sources
 
@@ -158,4 +198,4 @@ Defaults: review -> pull only; read -> `notion`, falling back to `dropbox_folder
 
 ## 12. Out of the first build
 
-MCP server, notifications, diagrams, digests, change bars between revisions, a web UI. Deployment to the Cloudflare account and DNS changes are left for Nicholas to trigger.
+Notifications, diagrams, digests, change bars between revisions, a web UI. Deployment to the Cloudflare account and DNS changes are left for Nicholas to trigger.

@@ -70,7 +70,7 @@ describe("whoami and titles", () => {
   it("reports the token", async () => {
     const w = makeWorld();
     const t = await w.mint("submit read", "laptop");
-    expect(await (await w.fetch("/v1/whoami", { token: t.token })).json()).toEqual({ token_id: t.id, name: "laptop", scopes: ["submit", "read"], admin: false });
+    expect(await (await w.fetch("/v1/whoami", { token: t.token })).json()).toEqual({ token_id: t.id, name: "laptop", scopes: ["submit", "read"], admin: false, sees_all: false });
     expect(await (await w.fetch("/v1/whoami", { token: ADMIN })).json()).toMatchObject({ token_id: null, name: "bootstrap-admin", admin: true });
     expect((await w.fetch("/v1/whoami", { token: null })).status).toBe(401);
   });

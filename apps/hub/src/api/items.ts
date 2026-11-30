@@ -8,6 +8,7 @@ import {
   sha256Hex,
   SubmitRequest,
   type ContentType,
+  type ItemView,
   type SubmitResponse,
 } from "@inkloop/core";
 import { getItem, itemView, transition, type ItemRow } from "../db.ts";
@@ -18,8 +19,9 @@ import { ingestUrl, normalizeUrl, UrlRejected } from "../sources/url.ts";
 import { base64ToBytes } from "../lib/crypto.ts";
 import { HttpError, json, mediaType, readForm, readJson, text, type Params } from "../lib/http.ts";
 import { contentTypeFor, DEFAULT_LINK_TTL_S, FILE_PATH_RE, verifyFileSig } from "../lib/signed.ts";
-import { fileUrl, reviewFilePath, reviewLinks } from "../links.ts";
-import { authenticate, canSee, isAdmin, type Principal } from "./auth.ts";
+import { fileUrl, reviewFilePath, reviewLinks, type ReviewLinks } from "../links.ts";
+import { authenticate, canSee, isAdmin, requireScope, type Principal } from "./auth.ts";
+import type { Hub } from "../context.ts";
 import type { ApiCtx } from "./index.ts";
 import { hit, LIMITS } from "./limits.ts";
 
@@ -53,8 +55,8 @@ function zodDetails(issues: readonly { path: PropertyKey[]; message: string }[])
   return { issues: issues.map((i) => ({ path: i.path.map(String).join("."), message: i.message })) };
 }
 
-async function loadVisible(ctx: ApiCtx, p: Principal, id: string): Promise<ItemRow> {
-  const item = await getItem(ctx.hub, id);
+async function loadVisible(hub: Hub, p: Principal, id: string): Promise<ItemRow> {
+  const item = await getItem(hub, id);
   // Invisible items are reported as missing so ids cannot be probed.
   if (!item || !canSee(p, item)) throw new HttpError(404, "not_found", `no item ${id}`);
   return item;
@@ -62,7 +64,7 @@ async function loadVisible(ctx: ApiCtx, p: Principal, id: string): Promise<ItemR
 
 type SubmitMeta = Omit<SubmitRequest, "markdown" | "html" | "text" | "url" | "pdf_base64">;
 
-type ParsedSubmit =
+export type ParsedSubmit =
   | { meta: SubmitMeta; url?: undefined; contentType: ContentType; body: Uint8Array; fileName?: string }
   | { meta: SubmitMeta; url: string };
 
@@ -94,11 +96,15 @@ function fromRequest(r: SubmitRequest): ParsedSubmit {
   return { meta, contentType: "text", body: enc.encode(plain ?? "") };
 }
 
-async function parseJsonSubmit(req: Request): Promise<ParsedSubmit> {
-  const raw = await readJson(req, MAX_JSON_BYTES);
+/** Validate a submit body (`POST /v1/items` JSON, or the MCP `send_to_tablet` arguments). */
+export function parseSubmit(raw: unknown): ParsedSubmit {
   const r = SubmitRequest.safeParse(raw);
   if (!r.success) throw badRequest("invalid_request", "request body does not match the submit schema", zodDetails(r.error.issues));
   return fromRequest(r.data);
+}
+
+async function parseJsonSubmit(req: Request): Promise<ParsedSubmit> {
+  return parseSubmit(await readJson(req, MAX_JSON_BYTES));
 }
 
 async function parseMultipartSubmit(req: Request): Promise<ParsedSubmit> {
@@ -148,17 +154,33 @@ async function parseMultipartSubmit(req: Request): Promise<ParsedSubmit> {
 export async function submit(req: Request, _params: Params, ctx: ApiCtx): Promise<Response> {
   const { hub } = ctx;
   const p = await authenticate(req, hub, ["submit"], ctx.exec);
-  await hit(hub, `submit:${p.tokenId ?? "admin"}`, LIMITS.submitsPerTokenPerDay, 86_400_000);
   const key = req.headers.get("idempotency-key");
-  if (key !== null && (key.length === 0 || key.length > MAX_IDEMPOTENCY_KEY || !/^[\x21-\x7e]+$/.test(key))) {
-    throw badRequest("bad_idempotency_key", `Idempotency-Key must be 1-${MAX_IDEMPOTENCY_KEY} printable ASCII characters`);
-  }
+  // The key is checked before the body is read, as it always was.
+  checkIdempotencyKey(key);
   const mt = mediaType(req);
   let parsed: ParsedSubmit;
   if (mt === "application/json") parsed = await parseJsonSubmit(req);
   else if (mt === "multipart/form-data") parsed = await parseMultipartSubmit(req);
   else throw new HttpError(415, "unsupported_media_type", "send application/json or multipart/form-data");
+  const result = await submitItem(hub, p, parsed, key);
+  return json(submitView(hub, result), result.duplicate ? 200 : 202, { location: statusUrl(hub, result.item.id) });
+}
 
+function checkIdempotencyKey(key: string | null): void {
+  if (key !== null && (key.length === 0 || key.length > MAX_IDEMPOTENCY_KEY || !/^[\x21-\x7e]+$/.test(key))) {
+    throw badRequest("bad_idempotency_key", `Idempotency-Key must be 1-${MAX_IDEMPOTENCY_KEY} printable ASCII characters`);
+  }
+}
+
+/**
+ * Create an item from a parsed submit: the one path for `POST /v1/items` and
+ * the MCP `send_to_tablet` tool, so scopes, limits, sink checks, sizes and
+ * idempotency are the same for both.
+ */
+export async function submitItem(hub: Hub, p: Principal, parsed: ParsedSubmit, key: string | null): Promise<IntakeResult> {
+  requireScope(p, ["submit"]);
+  await hit(hub, `submit:${p.key}`, LIMITS.submitsPerTokenPerDay, 86_400_000);
+  checkIdempotencyKey(key);
   const { meta } = parsed;
   const replyTo = [...new Set(meta.reply_to ?? [])];
   const unknown = replyTo.filter((s) => !hub.sinks[s]);
@@ -175,7 +197,7 @@ export async function submit(req: Request, _params: Params, ctx: ApiCtx): Promis
     throw new HttpError(413, "too_large", `context exceeds ${MAX_CONTEXT_BYTES} bytes`);
   }
 
-  if (parsed.url !== undefined) return submitUrl(ctx, p, meta, replyTo, parsed.url);
+  if (parsed.url !== undefined) return submitUrl(hub, p, meta, replyTo, parsed.url);
   const { contentType, body } = parsed;
   checkSize(contentType, body);
 
@@ -186,7 +208,7 @@ export async function submit(req: Request, _params: Params, ctx: ApiCtx): Promis
 
   const result = await createItem(hub, {
     source: "api",
-    ...(key ? { externalId: `${p.tokenId ?? "admin"}:${key}`, requestHash } : {}),
+    ...(key ? { externalId: `${p.key}:${key}`, requestHash } : {}),
     title,
     titleDerived: meta.title === undefined,
     kind: meta.kind ?? (profile === "read" ? "article" : "document"),
@@ -202,31 +224,31 @@ export async function submit(req: Request, _params: Params, ctx: ApiCtx): Promis
   if (result.duplicate && !result.sameRequest) {
     throw new HttpError(409, "idempotency_conflict", "this Idempotency-Key was used with a different request", { id: result.item.id });
   }
-  return submitted(ctx, result);
+  return result;
 }
 
-function submitted(ctx: ApiCtx, result: IntakeResult): Response {
-  const statusUrl = `${ctx.hub.config.public_base_url}/v1/items/${result.item.id}`;
-  const out: SubmitResponse = {
+const statusUrl = (hub: Hub, id: string) => `${hub.config.public_base_url}/v1/items/${id}`;
+
+export function submitView(hub: Hub, result: IntakeResult): SubmitResponse {
+  return {
     id: result.item.id,
     doc_id: result.item.doc_id,
     status: result.item.status,
-    status_url: statusUrl,
+    status_url: statusUrl(hub, result.item.id),
     duplicate: result.duplicate,
   };
-  return json(out, result.duplicate ? 200 : 202, { location: statusUrl });
 }
 
 /**
  * URL submissions dedupe on the normalised URL per token (Idempotency-Key is
  * not needed): sending a link again returns the existing item.
  */
-async function submitUrl(ctx: ApiCtx, p: Principal, meta: SubmitMeta, replyTo: string[], url: string): Promise<Response> {
+async function submitUrl(hub: Hub, p: Principal, meta: SubmitMeta, replyTo: string[], url: string): Promise<IntakeResult> {
   try {
-    const result = await ingestUrl(ctx.hub, {
+    return await ingestUrl(hub, {
       url,
       source: "url",
-      externalId: `${p.tokenId ?? "admin"}:${normalizeUrl(url)}`,
+      externalId: `${p.key}:${normalizeUrl(url)}`,
       ownerTokenId: p.tokenId,
       ...(meta.title ? { title: meta.title } : {}),
       profile: meta.profile ?? "read",
@@ -236,7 +258,6 @@ async function submitUrl(ctx: ApiCtx, p: Principal, meta: SubmitMeta, replyTo: s
       ...(meta.thread_key ? { threadKey: meta.thread_key } : {}),
       ...(meta.source_label ? { sourceLabel: meta.source_label } : {}),
     });
-    return submitted(ctx, result);
   } catch (e) {
     if (e instanceof UrlRejected) throw new HttpError(e.status, e.code, e.message);
     throw e;
@@ -246,49 +267,75 @@ async function submitUrl(ctx: ApiCtx, p: Principal, meta: SubmitMeta, replyTo: s
 export async function list(req: Request, _params: Params, ctx: ApiCtx): Promise<Response> {
   const p = await authenticate(req, ctx.hub, ["read"], ctx.exec);
   const q = new URL(req.url).searchParams;
+  const before = q.get("before");
+  if (before !== null && !/^\d{1,15}$/.test(before)) throw badRequest("invalid_request", "before must be a unix ms timestamp");
+  const limitRaw = Number(q.get("limit") ?? "50");
+  return json(
+    await listItems(ctx.hub, p, {
+      status: q.get("status"),
+      profile: q.get("profile"),
+      before: before === null ? null : Number(before),
+      limit: Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : 50,
+    }),
+  );
+}
+
+export interface ListQuery {
+  status?: string | null;
+  profile?: string | null;
+  /** Unix ms: only items created before this (paging). */
+  before?: number | null;
+  /** 1-200, default 50. */
+  limit?: number;
+}
+
+/** Items the principal can see, newest first. */
+export async function listItems(hub: Hub, p: Principal, q: ListQuery): Promise<{ items: ItemView[]; next_before: number | null }> {
+  requireScope(p, ["read"]);
   const where: string[] = [];
   const binds: unknown[] = [];
   const add = (clause: string, v: unknown) => {
     binds.push(v);
     where.push(clause.replace("?", `?${binds.length}`));
   };
-  if (!isAdmin(p)) add("owner_token_id = ?", p.tokenId);
-  const status = q.get("status");
-  if (status !== null) {
-    if (!ItemStatus.safeParse(status).success) throw badRequest("invalid_request", `unknown status ${status}`);
-    add("status = ?", status);
+  if (!isAdmin(p) && !p.seesAll) add("owner_token_id = ?", p.tokenId);
+  if (q.status != null) {
+    if (!ItemStatus.safeParse(q.status).success) throw badRequest("invalid_request", `unknown status ${q.status}`);
+    add("status = ?", q.status);
   }
-  const profile = q.get("profile");
-  if (profile !== null) {
-    if (!Profile.safeParse(profile).success) throw badRequest("invalid_request", `unknown profile ${profile}`);
-    add("profile = ?", profile);
+  if (q.profile != null) {
+    if (!Profile.safeParse(q.profile).success) throw badRequest("invalid_request", `unknown profile ${q.profile}`);
+    add("profile = ?", q.profile);
   }
-  const before = q.get("before");
-  if (before !== null) {
-    if (!/^\d{1,15}$/.test(before)) throw badRequest("invalid_request", "before must be a unix ms timestamp");
-    add("created_at < ?", Number(before));
+  if (q.before != null) {
+    if (!Number.isSafeInteger(q.before) || q.before < 0) throw badRequest("invalid_request", "before must be a unix ms timestamp");
+    add("created_at < ?", q.before);
   }
-  const limitRaw = Number(q.get("limit") ?? "50");
-  const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 50;
-  const rows = await ctx.hub.env.DB.prepare(
+  const limit = q.limit !== undefined && Number.isInteger(q.limit) && q.limit > 0 ? Math.min(q.limit, 200) : 50;
+  const rows = await hub.env.DB.prepare(
     `SELECT * FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC LIMIT ${limit}`,
   )
     .bind(...binds)
     .all<ItemRow>();
-  const items = await Promise.all(rows.results.map((r) => itemView(ctx.hub, r, false)));
+  const items = await Promise.all(rows.results.map((r) => itemView(hub, r, false)));
   const last = rows.results[rows.results.length - 1];
-  return json({ items, next_before: rows.results.length === limit && last ? last.created_at : null });
+  return { items, next_before: rows.results.length === limit && last ? last.created_at : null };
 }
 
 export async function get(req: Request, params: Params, ctx: ApiCtx): Promise<Response> {
   const p = await authenticate(req, ctx.hub, ["read"], ctx.exec);
-  const item = await loadVisible(ctx, p, params.id!);
-  return json(await itemView(ctx.hub, item, true));
+  return json(await getItemDetail(ctx.hub, p, params.id!));
+}
+
+/** Status, event trail and deliveries of one item the principal can see. */
+export async function getItemDetail(hub: Hub, p: Principal, id: string): Promise<ItemView> {
+  requireScope(p, ["read"]);
+  return itemView(hub, await loadVisible(hub, p, id), true);
 }
 
 export async function done(req: Request, params: Params, ctx: ApiCtx): Promise<Response> {
   const p = await authenticate(req, ctx.hub, ["submit"], ctx.exec);
-  const item = await loadVisible(ctx, p, params.id!);
+  const item = await loadVisible(ctx.hub, p, params.id!);
   const r = await requestDone(ctx.hub, item, "api");
   if (r.state === "no_ink") throw new HttpError(409, "no_ink", "no ink has been seen for this item yet");
   if (r.state === "cancelled") throw new HttpError(409, "cancelled", "the item is cancelled");
@@ -297,25 +344,52 @@ export async function done(req: Request, params: Params, ctx: ApiCtx): Promise<R
 
 export async function cancel(req: Request, params: Params, ctx: ApiCtx): Promise<Response> {
   const p = await authenticate(req, ctx.hub, ["submit"], ctx.exec);
-  const item = await loadVisible(ctx, p, params.id!);
-  if (item.status === "cancelled") return json({ id: item.id, status: "cancelled" });
-  const moved = await transition(ctx.hub, item.id, ["received", "rendered", "delivered", "annotating", "done"], "cancelled", `by ${p.name}`);
+  return json(await cancelItem(ctx.hub, p, params.id!));
+}
+
+export async function cancelItem(hub: Hub, p: Principal, id: string): Promise<{ id: string; status: "cancelled" }> {
+  requireScope(p, ["submit"]);
+  const item = await loadVisible(hub, p, id);
+  if (item.status === "cancelled") return { id: item.id, status: "cancelled" };
+  const moved = await transition(hub, item.id, ["received", "rendered", "delivered", "annotating", "done"], "cancelled", `by ${p.name}`);
   if (!moved) throw new HttpError(409, "not_cancellable", `an item in status ${item.status} cannot be cancelled`);
-  return json({ id: item.id, status: "cancelled" });
+  return { id: item.id, status: "cancelled" };
 }
 
 export async function review(req: Request, params: Params, ctx: ApiCtx): Promise<Response> {
   const { hub } = ctx;
   const p = await authenticate(req, hub, ["read"], ctx.exec);
-  const item = await loadVisible(ctx, p, params.id!);
-  if (!item.review_id) throw new HttpError(404, "no_review", `no review yet (status ${item.status})`, { status: item.status });
   const format = new URL(req.url).searchParams.get("format");
-  if (format === "md") {
-    const md = await hub.env.ARTIFACTS.get(keys.summary(item.id, item.review_id));
-    if (!md) throw new HttpError(404, "not_found", "summary.md is missing");
-    return text(await md.text(), 200, "text/markdown; charset=utf-8");
-  }
+  if (format === "md") return text(await reviewSummary(hub, p, params.id!), 200, "text/markdown; charset=utf-8");
   if (format !== null && format !== "json") throw badRequest("invalid_request", "format must be json or md");
+  const { review: rev, links } = await loadReview(hub, p, params.id!);
+  return json({ ...rev, links });
+}
+
+async function itemWithReview(hub: Hub, p: Principal, id: string): Promise<ItemRow & { review_id: string }> {
+  requireScope(p, ["read"]);
+  const item = await loadVisible(hub, p, id);
+  if (!item.review_id) throw new HttpError(404, "no_review", `no review yet (status ${item.status})`, { status: item.status });
+  return item as ItemRow & { review_id: string };
+}
+
+/** The latest review's paste-ready summary (`summary.md`). Throws 404 `no_review` until one exists. */
+export async function reviewSummary(hub: Hub, p: Principal, id: string): Promise<string> {
+  const item = await itemWithReview(hub, p, id);
+  const md = await hub.env.ARTIFACTS.get(keys.summary(item.id, item.review_id));
+  if (!md) throw new HttpError(404, "not_found", "summary.md is missing");
+  return md.text();
+}
+
+export interface LoadedReview {
+  item: ItemRow & { review_id: string };
+  review: Review;
+  links: ReviewLinks & { crops: Record<string, string> };
+}
+
+/** The latest review with its links (crops signed when FILE_SIGNING_KEY is set). Throws 404 `no_review` until one exists. */
+export async function loadReview(hub: Hub, p: Principal, id: string): Promise<LoadedReview> {
+  const item = await itemWithReview(hub, p, id);
   const obj = await hub.env.ARTIFACTS.get(keys.review(item.id, item.review_id));
   if (!obj) throw new HttpError(404, "not_found", "review.json is missing");
   const rev = Review.parse(await obj.json());
@@ -323,7 +397,7 @@ export async function review(req: Request, params: Params, ctx: ApiCtx): Promise
   for (const name of rev.artifacts.crops) {
     crops[name] = await fileUrl(hub, item.id, reviewFilePath(item.id, item.review_id, `crops/${name}`), DEFAULT_LINK_TTL_S);
   }
-  return json({ ...rev, links: { ...(await reviewLinks(hub, item.id, item.review_id, DEFAULT_LINK_TTL_S)), crops } });
+  return { item, review: rev, links: { ...(await reviewLinks(hub, item.id, item.review_id, DEFAULT_LINK_TTL_S)), crops } };
 }
 
 /**

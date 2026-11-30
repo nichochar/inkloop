@@ -4,6 +4,7 @@ import { startReview } from "../ink.ts";
 import { SOURCES } from "../sources/index.ts";
 import { enqueue, type Job } from "./jobs.ts";
 import { failDelivery } from "./sink.ts";
+import { oauthCleanup } from "../oauth/tokens.ts";
 
 /**
  * How long a row may sit in a state before the cron assumes its message was
@@ -125,6 +126,7 @@ export async function runCron(hub: Hub): Promise<{ requeued: number }> {
   for (let i = 0; i < jobs.length; i += BATCH) await enqueue(hub, ...jobs.slice(i, i + BATCH));
   // Counters only need the current window.
   await db.prepare(`DELETE FROM rate_limits WHERE window_start < ?1`).bind(now - 86_400_000).run();
+  await oauthCleanup(hub);
   return { requeued };
 }
 

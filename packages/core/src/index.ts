@@ -7,3 +7,4 @@ export * from "./press.ts";
 export * from "./regions.ts";
 export * from "./review.ts";
 export * from "./interpret.ts";
+export * from "./contract.ts";

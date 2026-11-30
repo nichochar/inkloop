@@ -13,6 +13,11 @@ export interface Env {
   INKLOOP_CONFIG?: string;
 
   INKLOOP_ADMIN_TOKEN?: string;
+  /**
+   * Proves the owner on the OAuth approval page (`/oauth/authorize`). Without
+   * it (or when shorter than OWNER_PASSWORD_MIN), no client can be approved.
+   */
+  OWNER_PASSWORD?: string;
   FILE_SIGNING_KEY?: string;
   DROPBOX_APP_KEY?: string;
   DROPBOX_REFRESH_TOKEN?: string;
@@ -27,6 +32,7 @@ export interface Env {
 /** Optional secrets. `/healthz` reports which are set (names only). */
 export const SECRET_NAMES = [
   "INKLOOP_ADMIN_TOKEN",
+  "OWNER_PASSWORD",
   "FILE_SIGNING_KEY",
   "DROPBOX_APP_KEY",
   "DROPBOX_REFRESH_TOKEN",

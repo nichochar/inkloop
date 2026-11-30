@@ -1,6 +1,6 @@
 # inkloop-hub
 
-The Worker that owns state: HTTP API, email handler, queue pipeline, cron, D1, R2, sources, device transports and sinks. Heavy lifting (typesetting, ink analysis) is done by `inkloop-press` over RPC; review assembly by `@inkloop/interpret`. See `docs/spec.md`.
+The Worker that owns state: HTTP API, MCP endpoint and its OAuth server, email handler, queue pipeline, cron, D1, R2, sources, device transports and sinks. Heavy lifting (typesetting, ink analysis) is done by `inkloop-press` over RPC; review assembly by `@inkloop/interpret`. See `docs/spec.md`.
 
 ```
 npm test -w @inkloop/hub            # vitest in workerd: local D1/R2, fake press, fake Dropbox/GitHub/Notion/web
@@ -32,7 +32,9 @@ Non-secret settings: one JSON var, `INKLOOP_CONFIG` (schema and defaults in `src
 |---|---|
 | `src/index.ts` | Production entry: wires the real `buildReview` |
 | `src/worker.ts` | `fetch`, `queue`, `scheduled`, `email` handlers around injected `Deps` |
-| `src/api/` | Routes (`index.ts`), auth and scopes, rate limits, items, device (plugin), tokens and Dropbox webhook |
+| `src/api/` | Routes (`index.ts`), auth and scopes, rate limits, items (handlers and the shared functions they and MCP call), device (plugin), tokens, OAuth grants and Dropbox webhook |
+| `src/mcp/` | `/mcp`: bearer check, then a fresh SDK server per request (`endpoint.ts`); the five tools and the instructions (`server.ts`) |
+| `src/oauth/` | The authorization server: metadata and endpoints, clients (registration, metadata documents, redirect rules), the owner's password, cookie and CSRF, codes and tokens, the approval page |
 | `src/intake.ts` | `createItem`: the one way an item comes into existence (R2 source, D1 row, dedupe, render job) |
 | `src/ink.ts` | Recording sidecars, Done signals, starting reviews |
 | `src/routing.ts` | Effective sinks and per-profile routes |
@@ -88,6 +90,14 @@ GitHub: any submit token chooses `context.repo`, so both GitHub sinks write only
 1. Create `src/sources/<name>.ts` exporting a `Source`: `poll(hub)` runs as a queued job every 5 minutes (and on Dropbox webhooks with `onDropboxChange`); `email(message, hub)` is offered inbound mail and returns true when it took it. Turn input into an item with `createItem(hub, { source: "<name>", externalId, ... })`, which stores it, dedupes on `(source, externalId)` and queues the render.
 2. Add one line to `SOURCES` in `src/sources/index.ts`.
 
+## MCP and OAuth
+
+`/mcp` is a stateless Streamable HTTP endpoint built on `@modelcontextprotocol/server` v2 (`createMcpHandler`): 2026-07-28 clients and 2025-era clients (stateless `initialize`) are both served, each request by a fresh server, so nothing needs a Durable Object or KV. Tools: `send_to_tablet`, `get_review`, `get_status`, `list_items`, `cancel_item`. Each calls the same function as its HTTP handler (`submitItem`, `loadReview` and `reviewSummary`, `getItemDetail`, `listItems`, `cancelItem` in `src/api/items.ts`), so scopes, limits, validation and idempotency match; an `HttpError` becomes a tool error with its code. The document contract in the instructions and the `send_to_tablet` description is `DOCUMENT_CONTRACT` from `@inkloop/core`.
+
+OAuth (details in `docs/spec.md` §8.2): `/.well-known/oauth-protected-resource[/mcp]`, `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`. Access tokens are `tokens` rows with `sees_all = 1`, a `resource` (audience) and a `grant_id`; `resolvePrincipal` refuses a token whose audience is not the resource being called. Refresh tokens and codes have their own tables (`migrations/0004_oauth.sql`). The approval page needs `OWNER_PASSWORD` (12+ characters); the cookie signing key is derived from it and a random secret the hub keeps in `kv` (`oauth.signing_secret`), so no other secret is needed. The cron deletes expired codes, refresh tokens, week-old expired access tokens and unapproved registrations older than a day. Admins list and revoke approvals with `GET /v1/oauth/grants` and `DELETE /v1/oauth/grants/:id`.
+
+Limits: 20 registrations per IP per hour, 60 token requests per IP per minute, 5 password attempts per IP per 15 minutes and 20 per hour hub-wide.
+
 ## API extras
 
 `GET /v1/whoami` returns the token's id, name and scopes. `POST /v1/items` accepts `pdf_base64` in JSON only up to 5 MB decoded; larger PDFs (up to 20 MB) go as a multipart file part, which is what `inkloop send` uses. `GET /v1/items` takes `status`, `profile`, `limit` (max 200) and `before` (unix ms, for paging), newest first. Rate limits (fixed windows in D1): 300 requests per minute per IP, 120 per minute per token, 300 submits per day per token, 60 webhook posts per minute per IP; a 429 carries `Retry-After`.
@@ -95,5 +105,5 @@ GitHub: any submit token chooses `context.repo`, so both GitHub sinks write only
 ## Safety rails
 
 - Every Dropbox path goes through `src/lib/allowlist.ts` before any network use: reads only under `/Supernote` and `/Inkloop`; writes only as new PDFs directly in `device.folder` or under `/Inkloop/outbox/` (overwrite allowed only there); the only move is an inbox file into `<inbox>/processed/`. There is no delete code, and `.mark` files are never written or moved.
-- Tokens are stored as SHA-256 hashes; `INKLOOP_ADMIN_TOKEN` is compared in constant time. A token sees only its own items unless it has `admin`.
+- Tokens, refresh tokens and authorization codes are stored as SHA-256 hashes; `INKLOOP_ADMIN_TOKEN` and `OWNER_PASSWORD` are compared in constant time. A minted token sees only its own items unless it has `admin`; the owner's OAuth tokens (`sees_all`) see all.
 - File links signed with `FILE_SIGNING_KEY` cover item id, path and expiry. Stored HTML is served as text with a sandbox CSP.

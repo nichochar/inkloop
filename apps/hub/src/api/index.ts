@@ -10,6 +10,9 @@ import { resolvePrincipal, whoami } from "./auth.ts";
 import * as device from "./device.ts";
 import { clientIp, hit, LIMITS } from "./limits.ts";
 import * as items from "./items.ts";
+import { listGrants, revokeGrantByAdmin } from "./grants.ts";
+import * as oauth from "../oauth/endpoints.ts";
+import { handleMcp } from "../mcp/endpoint.ts";
 
 export interface ApiCtx {
   hub: Hub;
@@ -31,7 +34,25 @@ const router = new Router<ApiCtx>()
   .on("GET", "/v1/hooks/dropbox", dropboxChallenge)
   .on("POST", "/v1/hooks/dropbox", dropboxHook)
   .on("POST", "/v1/tokens", createToken)
-  .on("DELETE", "/v1/tokens/:id", revokeToken);
+  .on("DELETE", "/v1/tokens/:id", revokeToken)
+  .on("GET", "/v1/oauth/grants", listGrants)
+  .on("DELETE", "/v1/oauth/grants/:id", revokeGrantByAdmin);
+
+/** OAuth (the hub is its own authorization server) and MCP. Handlers answer in their own formats. */
+const oauthRouter = new Router<ApiCtx>()
+  .on("GET", "/.well-known/oauth-authorization-server", async (_r, _p, c) => oauth.authorizationServerMetadata(c.hub))
+  .on("GET", "/.well-known/oauth-protected-resource", async (_r, _p, c) => oauth.protectedResourceMetadata(c.hub, "api"))
+  .on("GET", "/.well-known/oauth-protected-resource/mcp", async (_r, _p, c) => oauth.protectedResourceMetadata(c.hub, "mcp"))
+  .on("POST", "/oauth/register", (r, _p, c) => oauth.register(r, c.hub))
+  .on("GET", "/oauth/authorize", (r, _p, c) => oauth.authorizeGet(r, c.hub))
+  .on("POST", "/oauth/authorize", (r, _p, c) => oauth.authorizePost(r, c.hub))
+  .on("POST", "/oauth/token", (r, _p, c) => oauth.token(r, c.hub))
+  .on("POST", "/oauth/revoke", (r, _p, c) => oauth.revoke(r, c.hub));
+for (const path of ["/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/oauth/register", "/oauth/token", "/oauth/revoke"]) {
+  oauthRouter.on("OPTIONS", path, async () => oauth.preflight());
+}
+
+const isOAuthPath = (p: string) => p.startsWith("/oauth/") || p.startsWith("/.well-known/");
 
 /**
  * Public: `{ok, config_valid}` only (503 when the config is invalid, without
@@ -130,6 +151,8 @@ export async function handleFetch(req: Request, env: Env, deps: Deps, exec: Exec
     }
     // The Dropbox webhook has its own, tighter bucket.
     if (!url.pathname.startsWith("/v1/hooks/")) await hit(hub, `ip:${clientIp(req)}`, LIMITS.ipRequestsPerMinute, 60_000);
+    if (url.pathname === "/mcp") return await handleMcp(req, hub, exec);
+    if (isOAuthPath(url.pathname)) return await oauthRouter.handle(req, { hub, exec });
     return await router.handle(req, { hub, exec });
   } catch (e) {
     if (e instanceof HttpError) return e.toResponse();

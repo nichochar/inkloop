@@ -3,6 +3,9 @@
 
 # Bootstrap admin credential (mint real tokens with POST /v1/tokens).
 INKLOOP_ADMIN_TOKEN=
+# Owner password for the OAuth approval page (MCP clients, inkloop login in a
+# browser). At least 12 characters; without it every approval is refused.
+OWNER_PASSWORD=
 # HMAC key for expiring file links (any long random string). Without it, crop
 # links in GitHub comments and Notion are omitted.
 FILE_SIGNING_KEY=
