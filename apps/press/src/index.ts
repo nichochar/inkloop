@@ -26,6 +26,15 @@ const EXT = { markdown: "md", html: "html", text: "txt", pdf: "pdf" } as const;
  * large moves through R2 by key; only small results cross the RPC boundary.
  */
 export default class Press extends WorkerEntrypoint<Env> implements PressService {
+  /**
+   * Cloudflare refuses to upload a Worker with no event handler, and RPC methods
+   * alone do not count. Press has no route and no workers.dev URL, so this is
+   * reachable only through a service binding; it answers nothing.
+   */
+  override fetch(): Response {
+    return new Response("inkloop-press is RPC only", { status: 404 });
+  }
+
   async typeset(req: TypesetRequest): Promise<TypesetResult> {
     const bucket = this.env.ARTIFACTS;
     const sourceKey = keys.source(req.itemId, EXT[req.contentType]);

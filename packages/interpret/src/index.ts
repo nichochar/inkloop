@@ -1,4 +1,4 @@
-export { buildReview, createBuildReview, inkCropName, noteCropName, INTERPRET_VERSION, type BuildOptions } from "./build.ts";
+export { buildReview, createBuildReview, freeNoteCropName, inkCropName, noteCropName, INTERPRET_VERSION, type BuildOptions } from "./build.ts";
 export { planFields, fieldCropName, type FieldPlan } from "./fields.ts";
 export { enforceStructure, geometryStructure, structurePage, type Grouped, type PageStructure } from "./structure.ts";
 export {

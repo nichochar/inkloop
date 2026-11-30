@@ -14,7 +14,7 @@ import { breakLongWords, str } from "./typst.ts";
  */
 
 /** The footer Done box, in pt from the page's top-left. Placed in the note margin, below where notes go. */
-export const DONE_BOX = { x: 404, y: 583, size: 22 } as const;
+export const DONE_BOX = { x: 404, y: 551, size: 22 } as const;
 
 /** Body band (between running header and footer) used to clip block extents. */
 export const BODY_TOP_PT = MARGIN_PT.top;
@@ -131,6 +131,14 @@ export function preamble(meta: DocMeta): string {
 #show footnote.entry: set text(size: body-size * 0.8)
 
 #let blk(id, body) = metadata((s: id, clip: true)) + body + metadata((e: id))
+
+// Keeps a block on the page of the block after it, the way headings are kept
+// (sticky): used for the question before an answer box. It wraps a whole
+// blk(...) so the block's markers move with it. Breakable, so a block longer
+// than the space left still splits rather than overflowing; Typst drops the
+// stickiness when the pair cannot fit on one page anyway. Spacing is auto
+// (paragraph spacing), the same a bare paragraph gets.
+#let keep(body) = block(sticky: true, breakable: true, body)
 
 // A long block comes in pieces (first/last) that join without a seam: no
 // spacing between them, rounded corners and padding only at the ends, and the

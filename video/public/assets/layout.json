@@ -1,0 +1,366 @@
+{
+ "schema": "inkloop.layout.v1",
+ "doc_id": "ae0a8a",
+ "pages": 3,
+ "page_size_pt": {
+  "w": 460.8,
+  "h": 614.4
+ },
+ "px_per_pt": 4.166666666666667,
+ "text_right_edge_pt": 350.8,
+ "blocks": [
+  {
+   "id": "b1",
+   "page": 1,
+   "y0": 26.67,
+   "y1": 99.44,
+   "type": "heading",
+   "src": {
+    "start_line": 1,
+    "end_line": 1
+   },
+   "text": "Debounce and idempotency for the .mark watcher"
+  },
+  {
+   "id": "b2",
+   "page": 1,
+   "y0": 106.6,
+   "y1": 184.4,
+   "type": "paragraph",
+   "src": {
+    "start_line": 3,
+    "end_line": 3
+   },
+   "text": "Goal: make inkloop watch turn each tablet sync into exactly one review, even when Dropbox delivers the .mark sidecar in several partial writes or replays an old revision. Within 60 s of the sync settling, a review should land in the outbox once, and a restart must not re-emit it."
+  },
+  {
+   "id": "b3",
+   "page": 1,
+   "y0": 194.66,
+   "y1": 216.86,
+   "type": "heading",
+   "src": {
+    "start_line": 5,
+    "end_line": 5
+   },
+   "text": "Context"
+  },
+  {
+   "id": "b4",
+   "page": 1,
+   "y0": 216.43,
+   "y1": 339.77,
+   "type": "paragraph",
+   "src": {
+    "start_line": 7,
+    "end_line": 7
+   },
+   "text": "The Manta writes <plan>.pdf.mark next to the PDF whenever a document is opened, and rewrites it on page turns and on close. A single \"tap sync\" can therefore surface two or three list_folder/continue entries for the same file within a few seconds, including a zero-byte sidecar when a plan is only opened and never marked. Today the watcher renders on every entry, which produced three duplicate reviews for one sync during the M0 spike."
+  },
+  {
+   "id": "b5",
+   "page": 1,
+   "y0": 341.66,
+   "y1": 389.1,
+   "type": "paragraph",
+   "src": {
+    "start_line": 9,
+    "end_line": 9
+   },
+   "text": "Longpoll on /Supernote/Document returns quickly, so latency is dominated by the device's manual sync. We can afford a quiet period."
+  },
+  {
+   "id": "b6",
+   "page": 1,
+   "y0": 399.36,
+   "y1": 421.56,
+   "type": "heading",
+   "src": {
+    "start_line": 11,
+    "end_line": 11
+   },
+   "text": "Approach"
+  },
+  {
+   "id": "b7",
+   "page": 1,
+   "y0": 421.13,
+   "y1": 544.47,
+   "type": "list",
+   "src": {
+    "start_line": 13,
+    "end_line": 17
+   },
+   "text": "Keep a pending map keyed by lower-cased Dropbox path. Every change entry resets that path's last_change timestamp.\nA path is ready once it has been quiet for debounce_seconds (default 90 s). Only then do we download it.\nSkip zero-byte sidecars before hashing; skip parsed files with no strokes after rendering.\nIdempotency key is (doc_id, sha256(mark), request_path). A matching row in reviews makes the whole step a no-op.\nPersist the longpoll cursor after each continue, and run a full listing every 10 minutes as a safety net."
+  },
+  {
+   "id": "b7",
+   "page": 2,
+   "y0": 30.51,
+   "y1": 108.31,
+   "type": "list",
+   "src": {
+    "start_line": 13,
+    "end_line": 17
+   },
+   "text": "Keep a pending map keyed by lower-cased Dropbox path. Every change entry resets that path's last_change timestamp.\nA path is ready once it has been quiet for debounce_seconds (default 90 s). Only then do we download it.\nSkip zero-byte sidecars before hashing; skip parsed files with no strokes after rendering.\nIdempotency key is (doc_id, sha256(mark), request_path). A matching row in reviews makes the whole step a no-op.\nPersist the longpoll cursor after each continue, and run a full listing every 10 minutes as a safety net."
+  },
+  {
+   "id": "b8",
+   "page": 2,
+   "y0": 113.81,
+   "y1": 259.1,
+   "type": "code",
+   "src": {
+    "start_line": 19,
+    "end_line": 34
+   },
+   "text": "def ready(pending: dict[str, Pending], now: float,\n          quiet: float = 90.0) -> list[str]:\n    \"\"\"Paths quiet for at least `quiet` seconds.\"\"\"\n    return sorted(p for p, item in pending.items()\n                  if now - item.last_change >= quiet)\n\ndef process(path: str, data: bytes, state: State) -> bool:\n    if not data:\n        return False  # empty sidecar: PDF was only opened\n    digest = hashlib.sha256(data).hexdigest()\n    if state.review_exists(doc_key(path), digest):\n        return False  # replayed revision\n    write_review(path, data, digest)\n    return True"
+  },
+  {
+   "id": "b9",
+   "page": 2,
+   "y0": 272.69,
+   "y1": 294.89,
+   "type": "heading",
+   "src": {
+    "start_line": 36,
+    "end_line": 36
+   },
+   "text": "Checklist"
+  },
+  {
+   "id": "b10",
+   "page": 2,
+   "y0": 297.01,
+   "y1": 551.67,
+   "type": "list",
+   "src": {
+    "start_line": 38,
+    "end_line": 44
+   },
+   "text": "Add pending map and ready() helper with an injectable clock\nIgnore zero-byte .mark files before download completes\nHash-based idempotency on (doc_id, mark_sha256, request_path)\nPersist the longpoll cursor in state.sqlite after every page of changes\n10-minute full-scan safety net that re-enqueues unseen revisions\nWatcher test: two writes in 5 s produce one review; replay is a no-op\nDocument \"close the PDF before syncing\" in the README"
+  },
+  {
+   "id": "b11",
+   "page": 3,
+   "y0": 28.87,
+   "y1": 51.07,
+   "type": "heading",
+   "src": {
+    "start_line": 46,
+    "end_line": 46
+   },
+   "text": "Decision"
+  },
+  {
+   "id": "b12",
+   "page": 3,
+   "y0": 51.33,
+   "y1": 148.04,
+   "type": "code",
+   "src": {
+    "start_line": 48,
+    "end_line": 50
+   },
+   "text": "Which debounce window should we ship, and why?"
+  },
+  {
+   "id": "b13",
+   "page": 3,
+   "y0": 161.84,
+   "y1": 184.04,
+   "type": "heading",
+   "src": {
+    "start_line": 52,
+    "end_line": 52
+   },
+   "text": "Risks"
+  },
+  {
+   "id": "b14",
+   "page": 3,
+   "y0": 186.87,
+   "y1": 234.31,
+   "type": "blockquote",
+   "src": {
+    "start_line": 54,
+    "end_line": 54
+   },
+   "text": "If the device keeps rewriting the sidecar while the document stays open, a 90 s window may still split one review into two."
+  },
+  {
+   "id": "b15",
+   "page": 3,
+   "y0": 238.21,
+   "y1": 376.73,
+   "type": "list",
+   "src": {
+    "start_line": 56,
+    "end_line": 58
+   },
+   "text": "Clock skew. Debounce uses the box's monotonic clock, not Dropbox server_modified, so skew between the tablet and the box doesn't matter.\nPartial download. A .mark that changes while we download yields a hash that is never seen again. That is harmless, because the next change re-enqueues it.\nUnknown PDFs. Marks on PDFs that inkloop didn't create have no doc_id. Fall back to the mark path as the idempotency key."
+  },
+  {
+   "id": "b16",
+   "page": 3,
+   "y0": 383.86,
+   "y1": 464.61,
+   "type": "table",
+   "src": {
+    "start_line": 60,
+    "end_line": 64
+   },
+   "text": "Setting | Default | Notes\ndebounce_seconds | 90 | quiet period per path\nfull_scan_interval_seconds | 600 | safety net\nlongpoll_timeout_seconds | 120 | Dropbox allows 30–480"
+  }
+ ],
+ "fields": [
+  {
+   "id": "done-p1",
+   "kind": "done",
+   "page": 1,
+   "rect_pt": {
+    "x": 404,
+    "y": 583,
+    "w": 22,
+    "h": 22
+   },
+   "label": "Done"
+  },
+  {
+   "id": "done-p2",
+   "kind": "done",
+   "page": 2,
+   "rect_pt": {
+    "x": 404,
+    "y": 583,
+    "w": 22,
+    "h": 22
+   },
+   "label": "Done"
+  },
+  {
+   "id": "done-p3",
+   "kind": "done",
+   "page": 3,
+   "rect_pt": {
+    "x": 404,
+    "y": 583,
+    "w": 22,
+    "h": 22
+   },
+   "label": "Done"
+  },
+  {
+   "id": "cb1",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 299.95,
+    "w": 13,
+    "h": 13
+   },
+   "label": "Add pending map and ready() helper with an injectable clock",
+   "block_id": "b10",
+   "prechecked": true
+  },
+  {
+   "id": "cb2",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 336.75,
+    "w": 13,
+    "h": 13
+   },
+   "label": "Ignore zero-byte .mark files before download completes",
+   "block_id": "b10",
+   "prechecked": true
+  },
+  {
+   "id": "cb3",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 373.56,
+    "w": 13,
+    "h": 13
+   },
+   "label": "Hash-based idempotency on (doc_id, mark_sha256, request_path)",
+   "block_id": "b10",
+   "prechecked": false
+  },
+  {
+   "id": "cb4",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 409.53,
+    "w": 13,
+    "h": 13
+   },
+   "label": "Persist the longpoll cursor in state.sqlite after every page of changes",
+   "block_id": "b10",
+   "prechecked": false
+  },
+  {
+   "id": "cb5",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 446.33,
+    "w": 13,
+    "h": 13
+   },
+   "label": "10-minute full-scan safety net that re-enqueues unseen revisions",
+   "block_id": "b10",
+   "prechecked": false
+  },
+  {
+   "id": "cb6",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 483.14,
+    "w": 13,
+    "h": 13
+   },
+   "label": "Watcher test: two writes in 5 s produce one review; replay is a no-op",
+   "block_id": "b10",
+   "prechecked": false
+  },
+  {
+   "id": "cb7",
+   "kind": "checkbox",
+   "page": 2,
+   "rect_pt": {
+    "x": 36,
+    "y": 519.94,
+    "w": 13,
+    "h": 13
+   },
+   "label": "Document \"close the PDF before syncing\" in the README",
+   "block_id": "b10",
+   "prechecked": false
+  },
+  {
+   "id": "ans1",
+   "kind": "answer",
+   "page": 3,
+   "rect_pt": {
+    "x": 36,
+    "y": 70.04,
+    "w": 314.8,
+    "h": 78
+   },
+   "label": "Which debounce window should we ship, and why?",
+   "block_id": "b12"
+  }
+ ]
+}

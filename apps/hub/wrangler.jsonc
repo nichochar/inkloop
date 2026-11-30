@@ -1,4 +1,4 @@
-// inkloop-hub. NOT DEPLOYED: deployment and DNS are Nicholas's call.
+// inkloop-hub.
 // Local: npm run db:migrate:local && npm run dev   (secrets in .dev.vars, see .dev.vars.example)
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -17,14 +17,14 @@
   "vars": {
     // Non-secret settings as one JSON string, parsed by src/config.ts (zod, with
     // defaults). A complete, tested example is in config.example.json.
-    "INKLOOP_CONFIG": "{}"
+    "INKLOOP_CONFIG": "{\"public_base_url\":\"https://inkloop-hub.nicholascharriere.workers.dev\",\"device\":{\"delivery\":\"dropbox\",\"folder\":\"/Supernote/Document/Inkloop\"},\"inbox_folder\":\"/Inkloop/inbox\",\"sinks\":{\"notion\":{\"type\":\"notion\",\"parent_page_id\":\"427838105dff8146adfcc88f51b8b433\"},\"outbox\":{\"type\":\"dropbox_folder\",\"folder\":\"/Inkloop/outbox\"}}}"
   },
 
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "inkloop",
-      "database_id": "REPLACE_ME",
+      "database_id": "64e252bc-7a51-4e36-97b7-4b9182cf8ab8",
       "migrations_dir": "migrations"
     }
   ],

@@ -1,0 +1,29 @@
+{
+  "name": "inkloop-explainer-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Remotion explainer video for inkloop",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Explainer out/inkloop-explainer.mp4 --codec=h264",
+    "still": "node scripts/still.mjs",
+    "typecheck": "tsc --noEmit",
+    "render:long": "remotion render src/index.ts ExplainerLong out/inkloop-explainer-long.mp4 --codec=h264",
+    "tts": "node scripts/tts.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.545",
+    "@remotion/cli": "4.0.545",
+    "@remotion/google-fonts": "4.0.545",
+    "@remotion/paths": "4.0.545",
+    "@remotion/renderer": "4.0.545",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.545"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "typescript": "5.9.3"
+  }
+}

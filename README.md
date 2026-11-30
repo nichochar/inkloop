@@ -7,7 +7,11 @@ Put anything worth reading with a pen onto a Supernote Manta, and get the ink ba
 
 Spec: [`docs/spec.md`](docs/spec.md). Setup and deployment: [`docs/setup.md`](docs/setup.md). Research behind the design: [`research-notes/inbox-outbox-research.md`](research-notes/inbox-outbox-research.md).
 
-**Status:** built and tested locally. Not deployed, and not yet run against a real Manta, real Dropbox or real model APIs. See "What is verified" in the setup guide.
+[![inkloop explainer video (7 minutes)](docs/media/inkloop-explainer-poster.jpg)](docs/media/inkloop-explainer.mp4)
+
+A 7-minute explainer: [`docs/media/inkloop-explainer.mp4`](docs/media/inkloop-explainer.mp4). Its source is in [`video/`](video/).
+
+**Status:** deployed on Cloudflare and run end to end on 2026-11-29 with a real Manta, Dropbox, and both model providers. Not yet exercised: email, the Notion and GitHub sinks, and the tablet plugin. See "What is verified" in the setup guide.
 
 ## How it works
 

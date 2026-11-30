@@ -1,0 +1,740 @@
+{
+ "1c9b745c2f5e17": {
+  "hash": "f7243b03dfcd13d3",
+  "file": "1c9b745c2f5e17.mp3",
+  "seconds": 3.111474,
+  "text": "This is inkloop: a tour of what the agents built."
+ },
+ "0a3c35a3b4ae01": {
+  "hash": "492dc296fd2f6990",
+  "file": "0a3c35a3b4ae01.mp3",
+  "seconds": 5.10839,
+  "text": "Agents write a lot for you: plans, PR explanations, questionnaires."
+ },
+ "0be83dbb992c03": {
+  "hash": "74b3e5057d7c4c80",
+  "file": "0be83dbb992c03.mp3",
+  "seconds": 4.690431,
+  "text": "inkloop puts them on your Supernote Manta, so you review with a pen."
+ },
+ "12e7a3bd6f9276": {
+  "hash": "17f22fcb469718ac",
+  "file": "12e7a3bd6f9276.mp3",
+  "seconds": 5.990748,
+  "text": "It is one pipeline. A source accepts a document and stores it as an Item."
+ },
+ "00ecfd1868aaf7": {
+  "hash": "e5c33e3ff243091f",
+  "file": "00ecfd1868aaf7.mp3",
+  "seconds": 7.569705,
+  "text": "The item is typeset into a tablet-shaped PDF, and a device transport puts it on the Manta."
+ },
+ "18be4ea1062e64": {
+  "hash": "381a0a79d69af5e1",
+  "file": "18be4ea1062e64.mp3",
+  "seconds": 5.34059,
+  "text": "Only an explicit Done starts interpretation. Then sinks push the review out."
+ },
+ "0de62e78bbf71c": {
+  "hash": "1e617071eb0520ea",
+  "file": "0de62e78bbf71c.mp3",
+  "seconds": 7.105306,
+  "text": "Everything is re-typeset for the Manta's 3:4 screen, with a wide margin left free for notes."
+ },
+ "10baa59f520a4a": {
+  "hash": "a73d520016ac98e6",
+  "file": "10baa59f520a4a.mp3",
+  "seconds": 9.427302,
+  "text": "Task lists become boxes you can tick, an answer block becomes a ruled box for handwriting, and every page gets a Done box."
+ },
+ "16d7f841f085c5": {
+  "hash": "a2c6d2de039b36e5",
+  "file": "16d7f841f085c5.mp3",
+  "seconds": 4.179592,
+  "text": "These pages are real output from the repo's typesetter."
+ },
+ "085edfd73617bd": {
+  "hash": "c7ae263036838510",
+  "file": "085edfd73617bd.mp3",
+  "seconds": 9.705941,
+  "text": "Two decisions shaped this stage. PDF, because with a fixed layout, ink at a pixel always sits on the same printed word."
+ },
+ "12a854d102be88": {
+  "hash": "7bef3ed4940016ca",
+  "file": "12a854d102be88.mp3",
+  "seconds": 7.523265,
+  "text": "There are two device transports. Dropbox works today: the hub adds a PDF to a folder your tablet syncs."
+ },
+ "144ad9d2e98519": {
+  "hash": "592d560149d8ce1d",
+  "file": "144ad9d2e98519.mp3",
+  "seconds": 6.733787,
+  "text": "Done is explicit. Ink without Done is stored, and nothing is interpreted or sent."
+ },
+ "12810b7e21f5cc": {
+  "hash": "39c6b8f919eca5fe",
+  "file": "12810b7e21f5cc.mp3",
+  "seconds": 6.919546,
+  "text": "There are three ways to say it: tick the box on any page, press the plugin button, or run inkloop done."
+ },
+ "13c772d1f49f38": {
+  "hash": "eb04814083e4a862",
+  "file": "13c772d1f49f38.mp3",
+  "seconds": 5.897868,
+  "text": "Reading the ink has two halves. The first is deterministic: no model involved."
+ },
+ "0145868753e7cb": {
+  "hash": "4f1997fb65f4df86",
+  "file": "0145868753e7cb.mp3",
+  "seconds": 4.411791,
+  "text": "The second half uses vision models, only for what geometry cannot do."
+ },
+ "0076d0f8623429": {
+  "hash": "73104a3efdac4cad",
+  "file": "0076d0f8623429.mp3",
+  "seconds": 8.173424,
+  "text": "A structure pass groups clusters into annotations: this circle goes with that margin note, and it is about these printed words."
+ },
+ "093c00c4dba9f7": {
+  "hash": "1a029251d7cf0ee5",
+  "file": "093c00c4dba9f7.mp3",
+  "seconds": 6.919546,
+  "text": "For read items you get your highlights and notes in page order, plus the annotated PDF."
+ },
+ "03a5ef589769bf": {
+  "hash": "a5ae5151c88fc0af",
+  "file": "03a5ef589769bf.mp3",
+  "seconds": 11.284898,
+  "text": "Sinks push the review out: a PR comment, a Notion page, a Dropbox folder, a webhook, or a GitHub dispatch. Pulling by id always works."
+ },
+ "195c9b03d5edaa": {
+  "hash": "06ef019da9a55524",
+  "file": "195c9b03d5edaa.mp3",
+  "seconds": 8.777143,
+  "text": "The hub holds every credential and all state: D1 for records, R2 for files, one queue for work, and a cron every five minutes."
+ },
+ "040e33a70fa127": {
+  "hash": "dba66748df896dc0",
+  "file": "040e33a70fa127.mp3",
+  "seconds": 4.736871,
+  "text": "Reviews take hours, so nothing can depend on a process staying alive."
+ },
+ "1553619727bc1c": {
+  "hash": "becb82b95a53b09e",
+  "file": "1553619727bc1c.mp3",
+  "seconds": 8.034104,
+  "text": "D1 is the source of truth. Queue messages carry only ids, and every handler is idempotent."
+ },
+ "0d72605f16a6b8": {
+  "hash": "a9b314dee389b050",
+  "file": "0d72605f16a6b8.mp3",
+  "seconds": 6.501587,
+  "text": "A cron sweep re-enqueues anything stuck, so a lost message delays work but never loses it."
+ },
+ "003f9fa141db92": {
+  "hash": "bb41bb9e35412e4c",
+  "file": "003f9fa141db92.mp3",
+  "seconds": 8.544943,
+  "text": "Day to day you use the inkloop CLI: send a file or a URL, check status, and download the review."
+ },
+ "0c7f88dedd4125": {
+  "hash": "7888d0c0e3224ebf",
+  "file": "0c7f88dedd4125.mp3",
+  "seconds": 8.823583,
+  "text": "Agents use the same CLI through a skill. Its main rule: send, record the id, and stop. Never wait for a review."
+ },
+ "022046b975f09c": {
+  "hash": "947ed05cb0863107",
+  "file": "022046b975f09c.mp3",
+  "seconds": 8.405624,
+  "text": "It lands on your tablet. You review with a pen and tick Done, and your feedback returns as one structured PR comment."
+ },
+ "093aed0046ed36": {
+  "hash": "bd06d11ce996c0a8",
+  "file": "093aed0046ed36.mp3",
+  "seconds": 6.269388,
+  "text": "An optional second workflow starts a fresh agent run that applies your review to the branch."
+ },
+ "0e9c3e688fcc68": {
+  "hash": "e78798a2a1307673",
+  "file": "0e9c3e688fcc68.mp3",
+  "seconds": 8.219864,
+  "text": "Two independent reviews then found real bugs, like reviews re-sending on every sync. Each fix came with a test."
+ },
+ "1f96aadec1e855": {
+  "hash": "bf02d1f522487a25",
+  "file": "1f96aadec1e855.mp3",
+  "seconds": 6.501587,
+  "text": "Be clear about the state. 479 tests pass locally, but nothing is deployed."
+ },
+ "05d3a0edbf59b8": {
+  "hash": "aa8b9de64334d592",
+  "file": "05d3a0edbf59b8.mp3",
+  "seconds": 8.405624,
+  "text": "Nothing has run against your real Manta, your Dropbox, or a live model API. So the first real document will find things."
+ },
+ "0e5f89a128576e": {
+  "hash": "a1a6f5106ef20d9b",
+  "file": "0e5f89a128576e.mp3",
+  "seconds": 7.894785,
+  "text": "To take it live, follow the setup guide: Cloudflare resources, secrets, config, and email routing."
+ },
+ "0315cd810cbdc2": {
+  "hash": "54f24ebf6c447bbf",
+  "file": "0315cd810cbdc2.mp3",
+  "seconds": 1.160998,
+  "text": "That is the loop."
+ },
+ "151e808beb39a7": {
+  "hash": "2bd044e508ad5c33",
+  "file": "151e808beb39a7.mp3",
+  "seconds": 4.87619,
+  "text": "inkloop puts that on your Supernote Manta, so you review it with a pen."
+ },
+ "02657fdc63c133": {
+  "hash": "f9fc5be9e95e6e23",
+  "file": "02657fdc63c133.mp3",
+  "seconds": 5.479909,
+  "text": "When you tick Done, your ink comes back as a structured review the agent can act on."
+ },
+ "0ee45b54087b0b": {
+  "hash": "15beebd5efd3909f",
+  "file": "0ee45b54087b0b.mp3",
+  "seconds": 5.29415,
+  "text": "It also works for things you just want to read: articles, emails, PDFs."
+ },
+ "15b5c0b3a8f1cf": {
+  "hash": "c2c3e8fb2e2f8693",
+  "file": "15b5c0b3a8f1cf.mp3",
+  "seconds": 3.854512,
+  "text": "Every document is an Item with one of two profiles."
+ },
+ "09d081f7d476c9": {
+  "hash": "2a663901f9efda8d",
+  "file": "09d081f7d476c9.mp3",
+  "seconds": 6.548027,
+  "text": "review: an agent wrote it. The output is a structured review that maps your marks to source lines."
+ },
+ "0054dd16a89def": {
+  "hash": "64d83886d20ff47d",
+  "file": "0054dd16a89def.mp3",
+  "seconds": 7.337506,
+  "text": "read: you loaded it. The output is an annotated PDF plus your highlights and notes, filed in Notion."
+ },
+ "124cffe6775f32": {
+  "hash": "8a0901bc19667023",
+  "file": "124cffe6775f32.mp3",
+  "seconds": 5.526349,
+  "text": "One pipeline. A source accepts a document and stores it as an Item: received."
+ },
+ "1b0a12612dc3e6": {
+  "hash": "96794e1dfd147419",
+  "file": "1b0a12612dc3e6.mp3",
+  "seconds": 7.662585,
+  "text": "It is typeset into a tablet-shaped PDF: rendered. A device transport puts it on the Manta: delivered."
+ },
+ "09503282b14b9c": {
+  "hash": "b7a943b267fa726b",
+  "file": "09503282b14b9c.mp3",
+  "seconds": 5.572789,
+  "text": "You write on it. The hub sees ink and marks it annotating. Nothing else happens yet."
+ },
+ "003604bf01d22b": {
+  "hash": "f27c48846f1bbe43",
+  "file": "003604bf01d22b.mp3",
+  "seconds": 7.291066,
+  "text": "Only an explicit Done starts interpretation: reviewed. Then sinks push the review out."
+ },
+ "07dbdcf8a4fe52": {
+  "hash": "4d146690713081ee",
+  "file": "07dbdcf8a4fe52.mp3",
+  "seconds": 4.690431,
+  "text": "The rest of this video walks that chain left to right, then looks at the architecture under it."
+ },
+ "14488ff8282eff": {
+  "hash": "64e4cd6a21752df1",
+  "file": "14488ff8282eff.mp3",
+  "seconds": 4.133152,
+  "text": "Four ways in, and all of them normalise to the same Item."
+ },
+ "05c1fe58187eb9": {
+  "hash": "dacc2c0c38c00510",
+  "file": "05c1fe58187eb9.mp3",
+  "seconds": 9.520181,
+  "text": "The HTTP API is the core. The CLI, the agent skill and the GitHub Action are thin clients of it."
+ },
+ "08f505d66f378e": {
+  "hash": "3be3913b79de5aaa",
+  "file": "08f505d66f378e.mp3",
+  "seconds": 5.758549,
+  "text": "Email, a Dropbox inbox folder and URL fetch cover things you want to read."
+ },
+ "06059a00931191": {
+  "hash": "c6d7da87a6d30349",
+  "file": "06059a00931191.mp3",
+  "seconds": 7.662585,
+  "text": "Each source authenticates in its own way and has its own dedupe key, so a retry never creates a second document."
+ },
+ "172233595eef78": {
+  "hash": "adeeeee26c6d9f1f",
+  "file": "172233595eef78.mp3",
+  "seconds": 10.959819,
+  "text": "Everything is re-typeset for the Manta's 3:4 screen: 1920 by 2560 pixels, with a wide margin left free for notes."
+ },
+ "1b65ab6d5603c9": {
+  "hash": "7ae36da513c59de1",
+  "file": "1b65ab6d5603c9.mp3",
+  "seconds": 8.312744,
+  "text": "Task lists become boxes you can tick. An answer block becomes a ruled box for handwriting. Every page gets a Done box."
+ },
+ "11ac8e940baac4": {
+  "hash": "4e7b328d23c8bf3d",
+  "file": "11ac8e940baac4.mp3",
+  "seconds": 7.709025,
+  "text": "Next to the PDF it writes a layout map: where every block and field sits, and which source lines it came from."
+ },
+ "0ddc69e4615de4": {
+  "hash": "90c1463c2e1c206f",
+  "file": "0ddc69e4615de4.mp3",
+  "seconds": 7.244626,
+  "text": "That map is what later turns a pen stroke at some pixel into 'lines 13 to 17 of your markdown'."
+ },
+ "1574b10a7fb22a": {
+  "hash": "cf572d6535ae7d40",
+  "file": "1574b10a7fb22a.mp3",
+  "seconds": 10.03102,
+  "text": "Two decisions shaped this stage. First: PDF, because a fixed layout means ink at a pixel always sits on the same printed word."
+ },
+ "0c657842da1f6f": {
+  "hash": "97e7c9ef5df38fa0",
+  "file": "0c657842da1f6f.mp3",
+  "seconds": 10.26322,
+  "text": "Second: you asked for no Python and no Docker. So the typesetter is Typst compiled to WebAssembly, running inside an ordinary Worker."
+ },
+ "0990f60035b7a2": {
+  "hash": "c3dd52ff219cf1ba",
+  "file": "0990f60035b7a2.mp3",
+  "seconds": 7.709025,
+  "text": "It fits the bundle limit and is fast locally. Its cold start on Cloudflare's network has not been measured yet."
+ },
+ "073f992690cf29": {
+  "hash": "d0cf067bc32c0e02",
+  "file": "073f992690cf29.mp3",
+  "seconds": 8.080544,
+  "text": "Two device transports. Dropbox is the one that works with your tablet today: the hub adds a PDF to a synced folder."
+ },
+ "0292f8b6c2ad95": {
+  "hash": "61b0f43f6a291989",
+  "file": "0292f8b6c2ad95.mp3",
+  "seconds": 8.359184,
+  "text": "Your pen strokes are saved by the Manta in a sidecar file next to the PDF. The hub reads it and never modifies it."
+ },
+ "0c6106884c13ec": {
+  "hash": "8bca491eed327029",
+  "file": "0c6106884c13ec.mp3",
+  "seconds": 9.009342,
+  "text": "The second transport is a Manta plugin with two buttons, Fetch and Done, talking to the hub over HTTPS."
+ },
+ "16431838f7a1c6": {
+  "hash": "fc09ec6e7b9846e1",
+  "file": "16431838f7a1c6.mp3",
+  "seconds": 7.662585,
+  "text": "The plugin is built and unit-tested, but it has never run on a real device. Until it does, Dropbox is the path."
+ },
+ "02de2d9d922cdd": {
+  "hash": "7ed64a54c07fdb56",
+  "file": "02de2d9d922cdd.mp3",
+  "seconds": 6.083628,
+  "text": "The old prototype guessed you were finished when you turned a page. Now Done is explicit."
+ },
+ "00e62fb19db28d": {
+  "hash": "7fe485471c1267dd",
+  "file": "00e62fb19db28d.mp3",
+  "seconds": 8.312744,
+  "text": "Ink without Done is stored and the item sits at annotating. Nothing is interpreted, nothing is sent."
+ },
+ "01657d09e081d1": {
+  "hash": "9f0f91f036f5f8d1",
+  "file": "01657d09e081d1.mp3",
+  "seconds": 7.105306,
+  "text": "Three ways to say Done: tick the box on any page, press the plugin button, or run inkloop done."
+ },
+ "05e113d07c6ee2": {
+  "hash": "2e1b86622e3c2c2c",
+  "file": "05e113d07c6ee2.mp3",
+  "seconds": 9.148662,
+  "text": "After a review exists, later ink is stored but starts nothing. A ticked box stays ticked, so it must not re-send on every sync."
+ },
+ "1a37f994505d5b": {
+  "hash": "3541184d213e459b",
+  "file": "1a37f994505d5b.mp3",
+  "seconds": 5.619229,
+  "text": "Interpretation has two halves. The first is deterministic: no model involved."
+ },
+ "0d0a2b3b0ead42": {
+  "hash": "0bde1cad98d004ba",
+  "file": "0d0a2b3b0ead42.mp3",
+  "seconds": 9.891701,
+  "text": "The sidecar is parsed in TypeScript into a pixel mask per page. Form fields are hit-tested first: is this box empty, marked, or ambiguous?"
+ },
+ "148dda22650bd0": {
+  "hash": "e591c03b3f6c7b38",
+  "file": "148dda22650bd0.mp3",
+  "seconds": 10.26322,
+  "text": "The remaining ink is grouped into clusters by proximity. Each cluster knows if it is in the margin or on the text, and which printed blocks it overlaps."
+ },
+ "0b7fe65b8a67bd": {
+  "hash": "564b0c3cd0db53ad",
+  "file": "0b7fe65b8a67bd.mp3",
+  "seconds": 7.291066,
+  "text": "This is real analyser output, on synthetic strokes. The thresholds have not yet been tuned on your handwriting."
+ },
+ "170f5c0f35c6f6": {
+  "hash": "20f6a0a4c487c9f7",
+  "file": "170f5c0f35c6f6.mp3",
+  "seconds": 4.365351,
+  "text": "The second half uses vision models, but only for what geometry cannot do."
+ },
+ "075ad366828875": {
+  "hash": "499acfa41485d869",
+  "file": "075ad366828875.mp3",
+  "seconds": 10.541859,
+  "text": "A structure pass looks at each inked page and groups clusters into annotations: this circle goes with that margin note, and it is about these printed words."
+ },
+ "0a8289b4085baa": {
+  "hash": "4e677ff9bc919162",
+  "file": "0a8289b4085baa.mp3",
+  "seconds": 7.987664,
+  "text": "A transcription pass reads each note from a full-resolution crop, with two cheap models from different vendors."
+ },
+ "000f7dbc8d1d25": {
+  "hash": "0873b763ad208cc5",
+  "file": "000f7dbc8d1d25.mp3",
+  "seconds": 7.662585,
+  "text": "If they agree, confidence is high. If they disagree, a third model breaks the tie and the confidence drops."
+ },
+ "1e2e03c2bc24cf": {
+  "hash": "a675fadcbcc63307",
+  "file": "1e2e03c2bc24cf.mp3",
+  "seconds": 6.501587,
+  "text": "Every reading is labelled as a model's guess. The crop of your handwriting is kept as the ground truth."
+ },
+ "04a4298b26f6ad": {
+  "hash": "d38acd692191e12b",
+  "file": "04a4298b26f6ad.mp3",
+  "seconds": 6.362268,
+  "text": "The result is a review bundle. summary.md is written to be pasted straight into an agent."
+ },
+ "1f413f992cb89d": {
+  "hash": "275a8139735536ec",
+  "file": "1f413f992cb89d.mp3",
+  "seconds": 5.897868,
+  "text": "Each annotation says what you marked, where it is in the source, and what your note says."
+ },
+ "10611e243e8235": {
+  "hash": "dfc0ed41ebbcf3e0",
+  "file": "10611e243e8235.mp3",
+  "seconds": 8.544943,
+  "text": "For read items you get notes.md instead: your highlights and notes in page order, plus the annotated PDF."
+ },
+ "0c23a75f678128": {
+  "hash": "09ebfae17c4251ae",
+  "file": "0c23a75f678128.mp3",
+  "seconds": 5.433469,
+  "text": "Sinks push the review out. Five kinds, and pulling by id always works."
+ },
+ "00d35fe9397daf": {
+  "hash": "39b425cc82d3ad6d",
+  "file": "00d35fe9397daf.mp3",
+  "seconds": 8.962902,
+  "text": "An item names its sinks with reply_to. Otherwise the profile decides: review items wait to be pulled, read items go to Notion."
+ },
+ "1115e27d044b29": {
+  "hash": "cfdc3ffb780d5d79",
+  "file": "1115e27d044b29.mp3",
+  "seconds": 7.058866,
+  "text": "A sender can only name a sink you configured. It can never hand the hub an arbitrary URL to post your notes to."
+ },
+ "05cc716077413f": {
+  "hash": "cfb14775bc9c43cb",
+  "file": "05cc716077413f.mp3",
+  "seconds": 6.222948,
+  "text": "Under the pipeline: two Cloudflare Workers, TypeScript throughout, on the 5-dollar plan."
+ },
+ "0a3d15a31cf456": {
+  "hash": "f6e4fc0dd322e59a",
+  "file": "0a3d15a31cf456.mp3",
+  "seconds": 11.006259,
+  "text": "The hub holds every credential and all state: D1 for records, R2 for files, one queue for work, a cron every five minutes."
+ },
+ "187b4e8efd00a1": {
+  "hash": "bd21a1ce0e54d081",
+  "file": "187b4e8efd00a1.mp3",
+  "seconds": 11.331338,
+  "text": "Press does the heavy, risky work: typesetting and parsing untrusted markdown, PDFs and ink files. It has no credentials and no public URL."
+ },
+ "0806779f350535": {
+  "hash": "5164e0d3b493b338",
+  "file": "0806779f350535.mp3",
+  "seconds": 7.244626,
+  "text": "The split is the security model. Hostile input is only ever parsed where there is nothing to steal."
+ },
+ "1732d3c99c6c35": {
+  "hash": "c96b952bfd9bf410",
+  "file": "1732d3c99c6c35.mp3",
+  "seconds": 7.383946,
+  "text": "They talk over a service binding and share one R2 bucket, so big files are passed by key, not copied."
+ },
+ "1f93ff9c15bc4c": {
+  "hash": "f9e379aee804196c",
+  "file": "1f93ff9c15bc4c.mp3",
+  "seconds": 7.941224,
+  "text": "A failed step retries with backoff, then lands in a dead-letter queue and the item is marked failed with the reason."
+ },
+ "07ce3850c56ea8": {
+  "hash": "fdb01739a924d9f6",
+  "file": "07ce3850c56ea8.mp3",
+  "seconds": 8.034104,
+  "text": "A cron sweep every five minutes re-enqueues anything stuck. A lost message delays work, but never loses it."
+ },
+ "1020f96564d990": {
+  "hash": "5e7de1e6098ada9c",
+  "file": "1020f96564d990.mp3",
+  "seconds": 8.359184,
+  "text": "Every transition is written to an audit trail, so 'why is this stuck' is one command: inkloop status."
+ },
+ "1091c0737fd436": {
+  "hash": "adb1c99981a10cf8",
+  "file": "1091c0737fd436.mp3",
+  "seconds": 7.337506,
+  "text": "Day to day you use the inkloop CLI. send takes a file, stdin, or a URL."
+ },
+ "1d89de7029dbbf": {
+  "hash": "333a9918edee8849",
+  "file": "1d89de7029dbbf.mp3",
+  "seconds": 5.10839,
+  "text": "status explains where an item is and why. review downloads the bundle."
+ },
+ "19fd4bc85b6f5a": {
+  "hash": "a4d2af8e3825d93d",
+  "file": "19fd4bc85b6f5a.mp3",
+  "seconds": 9.752381,
+  "text": "Agents use the same CLI through a skill. Its main rule: send, record the id, and stop. Reviews take hours, so never wait."
+ },
+ "198ba4b1106f1a": {
+  "hash": "a3d3aa9cd413443c",
+  "file": "198ba4b1106f1a.mp3",
+  "seconds": 6.780227,
+  "text": "The flow that started this project: a PR is opened, and an explanation lands on your tablet."
+ },
+ "161f1e7b7bcbbf": {
+  "hash": "ef4090ea58b7bd94",
+  "file": "161f1e7b7bcbbf.mp3",
+  "seconds": 7.523265,
+  "text": "A GitHub Action has Claude Code write the explanation, with questions you can answer by ticking boxes or writing."
+ },
+ "1d9f3e026f88ee": {
+  "hash": "ce5fbd7ccaf48065",
+  "file": "1d9f3e026f88ee.mp3",
+  "seconds": 7.430385,
+  "text": "You review with a pen and tick Done. Your feedback returns as one structured PR comment."
+ },
+ "07b98553ec931c": {
+  "hash": "9bb3cd15cc17d099",
+  "file": "07b98553ec931c.mp3",
+  "seconds": 5.526349,
+  "text": "For reading, forward an email, drop a file in a Dropbox folder, or send a URL."
+ },
+ "1cc06ef3201297": {
+  "hash": "9358c4cc39e56b40",
+  "file": "1cc06ef3201297.mp3",
+  "seconds": 8.080544,
+  "text": "Highlight and scribble, tick Done, and your notes are filed as a page in your Notion AI inbox, with the annotated PDF."
+ },
+ "1291562f1ca9b6": {
+  "hash": "b342022a0ccdd596",
+  "file": "1291562f1ca9b6.mp3",
+  "seconds": 3.436553,
+  "text": "All of this was built by agents in about three hours."
+ },
+ "1243939c427b63": {
+  "hash": "c6dfc9434d05dbba",
+  "file": "1243939c427b63.mp3",
+  "seconds": 7.151746,
+  "text": "Research first, then your decisions, then a spec and shared types, so builders could work in parallel."
+ },
+ "1b9c5448a300fb": {
+  "hash": "b4d1f1baf7f47e4e",
+  "file": "1b9c5448a300fb.mp3",
+  "seconds": 8.405624,
+  "text": "Two independent reviews then found real bugs, including reviews re-sending on every sync. Each fix came with a test."
+ },
+ "148cc3b737a57b": {
+  "hash": "6a99b2e15edac786",
+  "file": "148cc3b737a57b.mp3",
+  "seconds": 4.690431,
+  "text": "Be clear about the state: built and tested locally, not deployed."
+ },
+ "15df4fc7374690": {
+  "hash": "ef443f8995df42f0",
+  "file": "15df4fc7374690.mp3",
+  "seconds": 5.897868,
+  "text": "Nothing has run against your real Manta, your Dropbox, or a live model API."
+ },
+ "056e47178a101b": {
+  "hash": "0a50ebdf7d1ae096",
+  "file": "056e47178a101b.mp3",
+  "seconds": 7.523265,
+  "text": "So the first real document will find things. That is expected, and the setup guide is ordered to surface them one at a time."
+ },
+ "0d3cf561359c26": {
+  "hash": "b038fbc96058d1e1",
+  "file": "0d3cf561359c26.mp3",
+  "seconds": 7.244626,
+  "text": "To take it live, follow docs/setup.md: Cloudflare resources, secrets, config, email routing."
+ },
+ "142843a32741c7": {
+  "hash": "97a0fea68aae449f",
+  "file": "142843a32741c7.mp3",
+  "seconds": 4.87619,
+  "text": "Then send one short document, mark it up, and tick Done."
+ },
+ "022f8832600b62": {
+  "hash": "15598cb9bb0b2509",
+  "file": "022f8832600b62.mp3",
+  "seconds": 4.92263,
+  "text": "The first real ink file from your tablet is the most valuable thing you can bring back."
+ },
+ "169aa79afc109b": {
+  "hash": "ba4bc791721395e5",
+  "file": "169aa79afc109b.mp3",
+  "seconds": 8.591383,
+  "text": "Tick Done, and your ink comes back as a structured review the agent can act on. Articles and PDFs you just want to read work too."
+ },
+ "0cea35f1ac2b72": {
+  "hash": "ddf236005657fb6a",
+  "file": "0cea35f1ac2b72.mp3",
+  "seconds": 3.157914,
+  "text": "You write on it, which can take hours or days."
+ },
+ "075ca4bda90815": {
+  "hash": "01ff307a97e9aa34",
+  "file": "075ca4bda90815.mp3",
+  "seconds": 10.727619,
+  "text": "There are four ways in. The HTTP API is the core, and the CLI, the agent skill and the GitHub Action are thin clients of it."
+ },
+ "1fca433495c96b": {
+  "hash": "7d85a469636448e3",
+  "file": "1fca433495c96b.mp3",
+  "seconds": 11.192018,
+  "text": "Email, a Dropbox folder and URL fetch cover things you want to read. Each source has its own dedupe key, so a retry never creates a second document."
+ },
+ "1559e7c4cab1b8": {
+  "hash": "4da5025a4e7b498d",
+  "file": "1559e7c4cab1b8.mp3",
+  "seconds": 6.873107,
+  "text": "Next to the PDF it writes a layout map, which later turns a pen stroke into a line range in your markdown."
+ },
+ "119a40f1d27f0b": {
+  "hash": "87f0170bd15e65bb",
+  "file": "119a40f1d27f0b.mp3",
+  "seconds": 8.405624,
+  "text": "And you asked for no Python and no Docker, so the typesetter is Typst compiled to WebAssembly, inside an ordinary Worker."
+ },
+ "180ed5f75006ff": {
+  "hash": "85195fb3c5bef741",
+  "file": "180ed5f75006ff.mp3",
+  "seconds": 7.476825,
+  "text": "Your pen strokes are saved in a sidecar file next to the PDF, which the hub reads and never modifies."
+ },
+ "1f895f4632c3d7": {
+  "hash": "dcf5ac897866556e",
+  "file": "1f895f4632c3d7.mp3",
+  "seconds": 7.151746,
+  "text": "The second is a Manta plugin with Fetch and Done buttons. It is built, but has never run on a real device."
+ },
+ "11198b482fa9b4": {
+  "hash": "26f5e8117eb2910e",
+  "file": "11198b482fa9b4.mp3",
+  "seconds": 7.105306,
+  "text": "After a review exists, later ink starts nothing, so a ticked box never re-sends on every sync."
+ },
+ "19b7efa75551c5": {
+  "hash": "23471cb68bfb5260",
+  "file": "19b7efa75551c5.mp3",
+  "seconds": 5.665669,
+  "text": "The sidecar becomes a pixel mask per page, and form fields are hit-tested first."
+ },
+ "10a9979325afa1": {
+  "hash": "cdc0b518a66d7ef0",
+  "file": "10a9979325afa1.mp3",
+  "seconds": 9.102222,
+  "text": "The remaining ink is grouped into clusters, each tagged with the printed blocks it overlaps. This is real analyser output, on synthetic strokes."
+ },
+ "015a1555116012": {
+  "hash": "85b8647f207d66b5",
+  "file": "015a1555116012.mp3",
+  "seconds": 10.820499,
+  "text": "A transcription pass reads each note from a close-up crop with two cheap models. If they disagree, a third breaks the tie and confidence drops."
+ },
+ "0bf38e8709d29b": {
+  "hash": "a24bfe0373472079",
+  "file": "0bf38e8709d29b.mp3",
+  "seconds": 5.758549,
+  "text": "Every reading is labelled as a guess, and the crop of your handwriting is kept as ground truth."
+ },
+ "0f4d1f39acae62": {
+  "hash": "69e597b7fba4691c",
+  "file": "0f4d1f39acae62.mp3",
+  "seconds": 9.659501,
+  "text": "What comes back is a review bundle. The summary is written to paste straight into an agent: what you marked, where, and what your note says."
+ },
+ "13ff8400866e3e": {
+  "hash": "886e0e5577b39d26",
+  "file": "13ff8400866e3e.mp3",
+  "seconds": 4.226032,
+  "text": "A sender can only name a sink you configured, never an arbitrary URL."
+ },
+ "1bef4bc2d50eea": {
+  "hash": "c6818a79321d35a1",
+  "file": "1bef4bc2d50eea.mp3",
+  "seconds": 3.854512,
+  "text": "Underneath are two Cloudflare Workers, on the $5 plan."
+ },
+ "00f24711830b51": {
+  "hash": "72994fad690200a6",
+  "file": "00f24711830b51.mp3",
+  "seconds": 10.681179,
+  "text": "Press does the risky work: typesetting, and parsing untrusted markdown, PDFs and ink files. It has no credentials and no public URL."
+ },
+ "1f7bb42df9a09a": {
+  "hash": "6efe8ce419ba34b3",
+  "file": "1f7bb42df9a09a.mp3",
+  "seconds": 6.548027,
+  "text": "That split is the security model: hostile input is only parsed where there is nothing to steal."
+ },
+ "1af1e4b5b0dbea": {
+  "hash": "5da186d3b25112db",
+  "file": "1af1e4b5b0dbea.mp3",
+  "seconds": 4.411791,
+  "text": "A failed step retries with backoff, then lands in a dead-letter queue."
+ },
+ "0aacbc58465925": {
+  "hash": "65bc97abaddae8ca",
+  "file": "0aacbc58465925.mp3",
+  "seconds": 3.250794,
+  "text": "And every transition is written to an audit trail."
+ },
+ "1e4ec2e9e29503": {
+  "hash": "c97bff4ff94a193c",
+  "file": "1e4ec2e9e29503.mp3",
+  "seconds": 8.916463,
+  "text": "The flow that started the project: a PR is opened, and a GitHub Action has Claude Code write an explanation with questions for you."
+ },
+ "0295a46a50a342": {
+  "hash": "86df1a3fc2359d8c",
+  "file": "0295a46a50a342.mp3",
+  "seconds": 7.987664,
+  "text": "Then send one short document, mark it up, and tick Done. That first real ink file is the most valuable thing you can bring back."
+ }
+}

@@ -6,10 +6,12 @@ import type {
   InterpretInput,
   InterpretResult,
   ModelsConfig,
+  Transcription,
   Unclassified,
 } from "@inkloop/core";
 import { Review, blocksOnPage, rectPxToPt } from "@inkloop/core";
 import { planFields } from "./fields.ts";
+import { attachToNotes, freeNote, isWriting, joinLeftover, largeEnough } from "./leftover.ts";
 import { type ProviderResolver, defaultResolver } from "./providers/index.ts";
 import { renderNotes, renderSummary } from "./render.ts";
 import { type Grouped, type PageStructure, geometryStructure, structurePage } from "./structure.ts";
@@ -36,6 +38,11 @@ export function noteCropName(annotationId: string): string {
 
 export function inkCropName(clusterId: string): string {
   return `ink-${clusterId}.png`;
+}
+
+/** Close-up of left-out ink that may be a note on its own, named after its first cluster. */
+export function freeNoteCropName(clusterId: string): string {
+  return `note-${clusterId}.png`;
 }
 
 interface Resolved {
@@ -116,49 +123,86 @@ export function createBuildReview(opts: BuildOptions = {}): BuildReview {
       }),
     );
 
-    const groups = pageResults.flatMap((p) => p.groups).sort(readingOrder);
-    const leftover = pageResults
-      .flatMap((p) => p.unclassified)
-      .sort((a, b) => a.page - b.page || a.bbox_px.y - b.bbox_px.y || a.bbox_px.x - b.bbox_px.x);
-
-    // 2. Ids and crops.
-    const crops: CropRequest[] = [];
-    const named = groups.map((g, i) => {
-      const id = `a${i + 1}`;
-      const ink = unionPx(g.clusters);
-      // Full page width so the printed line(s) beside the mark are in the picture with the note.
-      const context = cropRect({ x: 0, y: ink.y, w: bounds.w, h: ink.h }, CONTEXT_PAD_PX, bounds);
-      crops.push({ name: `${id}.png`, page: g.page, rect_px: context });
-      let noteCrop: string | undefined;
-      if (g.noteClusters.length) {
-        noteCrop = noteCropName(id);
-        crops.push({ name: noteCrop, page: g.page, rect_px: cropRect(unionPx(g.noteClusters), NOTE_PAD_PX, bounds) });
-      }
-      return { id, group: g, noteCrop };
-    });
-    const unclassified: Unclassified[] = leftover.map((c) => {
-      const name = inkCropName(c.id);
-      crops.push({ name, page: c.page, rect_px: cropRect(c.bbox_px, NOTE_PAD_PX, bounds) });
-      const r = rectPxToPt(c.bbox_px);
-      return { cluster_id: c.id, page: c.page, region_pt: r, crop: name };
-    });
-    const fieldPlans = planFields(layout, regions);
-    for (const p of fieldPlans) if (p.crop) crops.push(p.crop);
-
-    if (crops.length) await input.makeCrops(crops);
-
-    // 3. Transcription.
     const transcribe = async (cropName: string) => {
       if (models.mode === "none") return NOT_TRANSCRIBED;
       const png = await input.loadCrop(cropName);
       return transcribeImage(png, models, run, notice);
     };
+    const crops: CropRequest[] = [];
+
+    // 2. Ink the structure pass left out. Strokes beside a note's writing join
+    // that note; other left-out ink is joined by proximity and, when it is
+    // large enough, read like any note. What reads as writing becomes a note
+    // of its own; the rest is unclassified. Nothing is dropped.
+    const attached = attachToNotes(
+      pageResults.flatMap((p) => p.groups),
+      pageResults.flatMap((p) => p.unclassified),
+    );
+    const components = joinLeftover(attached.leftover);
+    const candidates = models.mode === "none" ? [] : components.filter(largeEnough);
+    const candidateCrops: CropRequest[] = candidates.map((cs) => ({
+      name: freeNoteCropName(cs[0]!.id),
+      page: cs[0]!.page,
+      rect_px: cropRect(unionPx(cs), NOTE_PAD_PX, bounds),
+    }));
+    if (candidateCrops.length) {
+      crops.push(...candidateCrops);
+      await input.makeCrops(candidateCrops);
+    }
+    const readings = await Promise.all(candidateCrops.map((c) => transcribe(c.name)));
+    /** Free notes are read before ids exist (ids follow reading order, which they are part of). */
+    const readNotes = new Map<Grouped, Transcription>();
+    const leftover: InkCluster[] = [];
+    for (const cs of components) {
+      const i = candidates.indexOf(cs);
+      const reading = i >= 0 ? readings[i] : undefined;
+      if (reading && isWriting(reading)) {
+        const g = freeNote(cs, blocksOnPage(layout, cs[0]!.page));
+        readNotes.set(g, reading);
+        attached.groups.push(g);
+      } else {
+        leftover.push(...cs);
+      }
+    }
+    const groups = attached.groups.sort(readingOrder);
+    leftover.sort((a, b) => a.page - b.page || a.bbox_px.y - b.bbox_px.y || a.bbox_px.x - b.bbox_px.x);
+
+    // 3. Ids and crops.
+    const mainCrops: CropRequest[] = [];
+    const named = groups.map((g, i) => {
+      const id = `a${i + 1}`;
+      const ink = unionPx(g.clusters);
+      // Full page width so the printed line(s) beside the mark are in the picture with the note.
+      const context = cropRect({ x: 0, y: ink.y, w: bounds.w, h: ink.h }, CONTEXT_PAD_PX, bounds);
+      mainCrops.push({ name: `${id}.png`, page: g.page, rect_px: context });
+      let noteCrop: string | undefined;
+      if (g.noteClusters.length && !readNotes.has(g)) {
+        noteCrop = noteCropName(id);
+        mainCrops.push({ name: noteCrop, page: g.page, rect_px: cropRect(unionPx(g.noteClusters), NOTE_PAD_PX, bounds) });
+      }
+      return { id, group: g, noteCrop };
+    });
+    const unclassified: Unclassified[] = leftover.map((c) => {
+      const name = inkCropName(c.id);
+      mainCrops.push({ name, page: c.page, rect_px: cropRect(c.bbox_px, NOTE_PAD_PX, bounds) });
+      const r = rectPxToPt(c.bbox_px);
+      return { cluster_id: c.id, page: c.page, region_pt: r, crop: name };
+    });
+    const fieldPlans = planFields(layout, regions);
+    for (const p of fieldPlans) if (p.crop) mainCrops.push(p.crop);
+
+    if (mainCrops.length) {
+      crops.push(...mainCrops);
+      await input.makeCrops(mainCrops);
+    }
+
+    // 4. Transcription.
     const [notes, answers] = await Promise.all([
-      Promise.all(named.map((n) => (n.noteCrop ? transcribe(n.noteCrop) : Promise.resolve(undefined)))),
+      Promise.all(named.map((n) => readNotes.get(n.group) ?? (n.noteCrop ? transcribe(n.noteCrop) : Promise.resolve(undefined)))),
       Promise.all(fieldPlans.map((p) => (p.transcribe && p.crop ? transcribe(p.crop.name) : Promise.resolve(undefined)))),
     ]);
 
-    // 4. Assemble.
+    // 5. Assemble.
     const annotations: Annotation[] = named.map(({ id, group: g }, i) => {
       const src = g.block?.src;
       const a: Annotation = {

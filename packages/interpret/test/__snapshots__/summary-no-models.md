@@ -5,7 +5,7 @@ No handwriting model was configured: marks were grouped by position only and not
 
 ## Annotations
 
-1. **a1** (p1, L3-L6): margin note, intent: comment (low confidence about the mark and its target)
+1. **a1** (p1, L3-L6): margin note, intent: comment (low confidence about what it refers to)
    Note: not transcribed (no handwriting model configured), see crop
    Crop: a1.png
 
@@ -21,7 +21,7 @@ No handwriting model was configured: marks were grouped by position only and not
 5. **a5** (p1): mark, intent: comment (low confidence about the mark and its target)
    Crop: a5.png
 
-6. **a6** (p2, L13-L15): margin note, intent: comment (low confidence about the mark and its target)
+6. **a6** (p2, L13-L15): margin note, intent: comment (low confidence about what it refers to)
    Note: not transcribed (no handwriting model configured), see crop
    Crop: a6.png
 

@@ -78,7 +78,7 @@ items/<itemId>/reviews/<reviewId>/notes.md
 - PDF: each page placed onto a Manta page beside the note margin, scaled to fit.
 - Page: 460.8 x 614.4 pt (3:4; 1920 x 2560 px at 0.24 pt per px). Margins 36 pt, right margin 110 pt for notes. High-contrast serif, no mid-greys.
 - Every page footer: doc id, "Page n of N", and a **Done box**.
-- Fields: GFM task-list items (`- [ ]`) are checkbox fields. A fenced block with language `answer` is a ruled answer box (`lines=N` in the info string).
+- Fields: GFM task-list items (`- [ ]`) are checkbox fields. A fenced block with language `answer` is a ruled answer box (`lines=N` in the info string). An answer box stays on the page of the block just before it (its question), as a heading stays with what follows.
 - Layout map (`layout.json`): page count and size, blocks (id, page, y-range, source lines, plain text), fields (id, kind, page, rect, label). Types in `packages/core`.
 - No remote fetches during typesetting. Images must be inlined by the source.
 - Diagrams (Mermaid, Graphviz) are out of the first build; fenced diagram source prints as code.
@@ -91,6 +91,7 @@ items/<itemId>/reviews/<reviewId>/notes.md
 - Models never decide geometry. They receive:
   1. a **structure pass** per page: the page with ink in colour and numbered clusters, plus the page's block text. They group clusters into annotations (mark + note pairs) and name the target block.
   2. a **transcription pass** per annotation: a full-resolution crop, with a literal-transcription prompt. Two models from different vendors; disagreement lowers confidence and a third breaks the tie.
+- Ink the structure pass leaves out is never dropped. Clusters beside a note's writing join that note; other left-out clusters are joined by proximity and, unless they are specks, transcribed like any note. What reads as writing becomes a `margin_note` or `inline_note` (intent `comment`, placed by geometry: the nearest block within about two lines, else the page only); the rest goes to `unclassified[]` with a crop.
 - Every derived value records its source (`geometry`, `model:<id>`) and a confidence. A quote the model says was marked must be found in the target block's text, or it is flagged. Illegible is `null`, never a guess. Crops are kept as ground truth.
 - Default models: `claude-haiku-5-5` and Gemini Flash-Lite, tie-break `claude-sonnet-5-5`. All configurable; with one key present it runs single-model and says so in the review.
 

@@ -150,13 +150,15 @@ function mainSource(meta: DocMeta, chunk: Chunk): string {
   return `${preamble({ ...meta, footnotesBefore: chunk.footnotesBefore })}#{\n${chunk.code}\n}\n`;
 }
 
-function chunkStatements(statements: Statement[]): Chunk[] {
+export function chunkStatements(statements: Statement[]): Chunk[] {
   const chunks: { parts: string[]; size: number; footnotesBefore: number }[] = [];
   for (const s of statements) {
     const current = chunks.at(-1);
     // Prefer to start a chunk at a heading once a chunk is half full: the forced
     // page break then falls where a new section begins.
-    const full = current && (current.size >= CHUNK_CODE_CHARS || (s.heading && current.size >= CHUNK_CODE_CHARS / 2));
+    // Never between an answer box and its question: they must be laid out together to stay on one page.
+    const full =
+      current && !s.keepWithPrevious && (current.size >= CHUNK_CODE_CHARS || (s.heading && current.size >= CHUNK_CODE_CHARS / 2));
     if (!current || full) chunks.push({ parts: [s.code], size: s.weight, footnotesBefore: s.footnotesBefore });
     else {
       current.parts.push(s.code);

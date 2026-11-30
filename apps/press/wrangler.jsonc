@@ -1,4 +1,4 @@
-// inkloop-press: stateless typesetting (and, later, ink analysis). NOT DEPLOYED.
+// inkloop-press: stateless typesetting (and, later, ink analysis).
 // Reached only from inkloop-hub over a service binding (RPC): no routes, no
 // workers.dev URL, no secrets. It reads and writes the shared bucket by key.
 // Local: npm run dev (wrangler dev, local R2 under .wrangler/state).

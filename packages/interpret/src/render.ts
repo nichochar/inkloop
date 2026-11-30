@@ -31,7 +31,7 @@ const KIND: Record<AnnotationKind, string> = {
   bracket: "bracketed",
   arrow: "arrow",
   margin_note: "margin note",
-  inline_note: "note between the lines",
+  inline_note: "handwritten note",
   other: "mark",
 };
 
@@ -221,6 +221,32 @@ function fieldLine(f: FieldAnswer, st: Style): string {
   return `Done box (p${f.page}): ${f.state}`;
 }
 
+/** Handwriting that is not a mark on the text. */
+const NOTE_KINDS: ReadonlySet<AnnotationKind> = new Set(["margin_note", "inline_note"]);
+
+/** How sure the structure is, worded for a mark or for a note that marks nothing. */
+function structureConfidence(a: Annotation): string {
+  if (a.confidence === "high") return "";
+  return NOTE_KINDS.has(a.kind) ? ` (${a.confidence} confidence about what it refers to)` : ` (${a.confidence} confidence about the mark and its target)`;
+}
+
+/**
+ * Where a note that marks nothing sits, when its line numbers alone would
+ * mislead: written above or below the block it is tied to, or away from all
+ * printed text. Nothing for a note level with its block or one that quotes words.
+ */
+function notePlacement(a: Annotation, layout: LayoutMap | undefined): string | undefined {
+  if (!NOTE_KINDS.has(a.kind) || a.target.quote) return undefined;
+  if (!a.target.block_id) return "written on its own, away from the printed text";
+  const block = blockOf(a, layout);
+  if (!block) return undefined;
+  const r = a.target.region_pt;
+  const what = lineRange(a.target) ?? "the printed block";
+  if (r.y + r.h <= block.y0) return `written above ${what}`;
+  if (r.y >= block.y1) return `written below ${what}`;
+  return undefined;
+}
+
 // ---------------------------------------------------------------- summary.md
 
 const summaryStyle: Style = { label: flat, quoted: (s) => `"${flat(s)}"`, crop: (n) => `crop ${n}` };
@@ -241,8 +267,9 @@ export function renderSummary(review: Review, opts: RenderOptions = {}): string 
   out.push("## Annotations", "");
   if (review.annotations.length === 0) out.push("No marks on the text.", "");
   review.annotations.forEach((a, i) => {
-    const conf = a.confidence === "high" ? "" : ` (${a.confidence} confidence about the mark and its target)`;
-    out.push(`${i + 1}. **${a.id}** (${where(a)}): ${KIND[a.kind]}, intent: ${INTENT[a.intent]}${conf}`);
+    out.push(`${i + 1}. **${a.id}** (${where(a)}): ${KIND[a.kind]}, intent: ${INTENT[a.intent]}${structureConfidence(a)}`);
+    const placement = notePlacement(a, opts.layout);
+    if (placement) out.push(`   Where: ${placement}`);
     if (a.target.quote) {
       const caveat = CAVEAT[quoteStatus(a, opts.layout)];
       out.push(`   Marked: ${q(a.target.quote)}${caveat ? ` (${caveat})` : ""}`);
@@ -293,6 +320,8 @@ export function renderPrComment(review: Review, opts: { cropUrl?: (name: string)
   review.annotations.forEach((a) => {
     const lines = lineRange(a.target);
     const head = [`**${a.id}**`, lines ?? `page ${a.target.page}`, `${KIND[a.kind]} → ${INTENT[a.intent]}`];
+    const placement = notePlacement(a, opts.layout);
+    if (placement) head.push(`_${placement}_`);
     if (a.confidence !== "high") head.push(`_${a.confidence} confidence_`);
     out.push(head.join(" · "));
     if (a.target.quote) {

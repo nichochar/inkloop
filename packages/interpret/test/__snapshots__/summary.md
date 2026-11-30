@@ -16,7 +16,7 @@ Note texts are model readings of handwriting; the crop images are the ground tru
    In: "def get_user(user_id): return cache.get(user_id) or db.load(user_id)"
    Crop: a2.png
 
-3. **a3** (p2, L13-L15): margin note, intent: question (medium confidence about the mark and its target)
+3. **a3** (p2, L13-L15): margin note, intent: question (medium confidence about what it refers to)
    Note: "is a week enough?" (medium confidence); also read as "is 1 week enough?"
    Crop: a3.png
 

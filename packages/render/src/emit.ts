@@ -42,6 +42,8 @@ export interface Statement {
   heading: boolean;
   /** Footnotes emitted before this statement, so a chunk can continue the numbering. */
   footnotesBefore: number;
+  /** Must be laid out with the statement before it (an answer box and its question): never start a chunk here. */
+  keepWithPrevious?: boolean;
 }
 
 export interface Emitted {
@@ -100,6 +102,18 @@ export function emit(root: Root, options: EmitOptions = {}): Emitted {
   return new Emitter(root, options).run();
 }
 
+/**
+ * Makes the last statement stick to whatever comes next, so an answer box is
+ * never separated from the question printed above it. Only the last piece of a
+ * block emitted in pieces is kept, so a long block still breaks normally.
+ * Headings are sticky already, and the title block always opens page 1.
+ */
+function keepLast(statements: Statement[]): void {
+  const last = statements.at(-1);
+  if (!last || statements.length === 1 || last.heading || last.code.startsWith("keep(")) return;
+  last.code = `keep(${last.code})`;
+}
+
 class Emitter {
   readonly blocks: EmittedBlock[] = [];
   readonly fields: EmittedField[] = [];
@@ -137,9 +151,18 @@ class Emitter {
       if (node === title) continue;
       const footnotesBefore = this.#footnoteCount;
       const factor = WEIGHT[node.type] ?? 1;
-      for (const code of this.#topLevel(node)) {
-        statements.push({ code, weight: code.length * factor, heading: node.type === "heading", footnotesBefore });
-      }
+      const codes = this.#topLevel(node);
+      const isAnswer = node.type === "code" && node.lang?.toLowerCase() === "answer";
+      if (isAnswer && codes.length) keepLast(statements);
+      codes.forEach((code, i) => {
+        statements.push({
+          code,
+          weight: code.length * factor,
+          heading: node.type === "heading",
+          footnotesBefore,
+          ...(isAnswer && i === 0 ? { keepWithPrevious: true } : {}),
+        });
+      });
     }
     return {
       statements,

@@ -18,16 +18,16 @@ ${PAGE_CONVENTIONS} In the image, each separate group of ink (a "cluster") is ou
 Your task is to group the clusters into annotations, meaning the units the reader meant as one comment, and to say what each one is about. Typical annotations:
 - A mark on the printed text (a circle, underline, highlight, strike-through, cross-out, or a bracket beside some lines) together with the handwritten note that explains it. The note usually sits in the margin and is tied to the mark by an arrow or a line, or simply sits level with it.
 - A mark on its own, such as an underline or a bracket with no words.
-- A note on its own that is not tied to a specific mark.
+- A note on its own that is not tied to a specific mark. It may be in the margin, between printed lines, or anywhere else on the page, including open space between or below the printed blocks and far from any text. Writing is always meant to be read, so a note on its own is an annotation even when it seems unrelated to the text.
 
-An arrow or leader line belongs to the annotation it connects; it is not an annotation by itself. A cluster belongs to at most one annotation. If a cluster is a stray stroke or you cannot tell what it is, leave it out: it will be reported to the reader as unclassified ink, so nothing is lost.
+An arrow or leader line belongs to the annotation it connects; it is not an annotation by itself. Punctuation or a symbol written next to words (an exclamation mark, a question mark, an underline under the reader's own words) belongs to the same note, even when it is a separate cluster. A cluster belongs to at most one annotation. Leave a cluster out only when it is not writing and not a mark: a stray dot or stroke, or ink you cannot make sense of. It will be reported to the reader as unclassified ink, so nothing is lost.
 
 For each annotation, give:
 - cluster_ids: every cluster that forms it.
 - note_cluster_ids: the clusters among those that contain handwritten words, numbers or symbols meant to be read. Do not transcribe them; a later step reads the writing from a close-up.
-- kind: the main mark. Use margin_note for a note without a mark on the text, inline_note for writing between printed lines, and arrow when the arrow itself is the instruction (for example "move this here").
+- kind: the main mark. For a note without a mark on the text, use margin_note when it is in the right-hand margin and inline_note when it is anywhere else on the page (between printed lines or in open space). Use arrow when the arrow itself is the instruction (for example "move this here").
 - intent: delete (struck or crossed out, nothing written to replace it), replace (struck, with replacement words written), insert (a caret or arrow adding words), question (a question mark or a written question), approve (a tick, "yes", "good"), emphasize (an underline, highlight or circle with no note), comment (anything else). When unsure, use comment.
-- block_id: the id of the printed block the annotation is about, from the list in the message, or null when it is not about printed text.
+- block_id: the id of the printed block the annotation is about, from the list in the message. For a note on its own, the block it is written beside or just below; null when it is not near any printed block or not about printed text.
 - quote: the printed words the mark covers, copied character for character from that block's text in the message rather than read from the image, so the quote can be found by searching the document. Keep it to the marked words. Use an empty string when the mark covers the whole block or no particular words. For a block listed with no text (a placed PDF page), read the marked words from the image.
 - confidence: high when the grouping and the target are clear, medium when you chose between plausible readings, low when you are guessing.
 

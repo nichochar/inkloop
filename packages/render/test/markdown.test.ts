@@ -62,8 +62,9 @@ describe("markdown: sample plan", async () => {
       expect(b.rect_pt.w).toBeCloseTo(13, 5);
       expect(b.rect_pt.h).toBeCloseTo(13, 5);
     }
-    // Neighbouring boxes are clearly apart.
+    // Neighbouring boxes on the same page are clearly apart (the list may break across pages).
     for (let i = 1; i < boxes.length; i++) {
+      if (boxes[i]!.page !== boxes[i - 1]!.page) continue;
       expect(boxes[i]!.rect_pt.y - (boxes[i - 1]!.rect_pt.y + 13)).toBeGreaterThan(7);
     }
   });

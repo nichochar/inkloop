@@ -17,7 +17,7 @@ export const PT_PER_PX = PAGE_WIDTH_PT / DEVICE_WIDTH_PX; // 0.24
 export const PX_PER_PT = DEVICE_WIDTH_PX / PAGE_WIDTH_PT; // 4.1666...
 
 /** Page margins in pt. The wide right margin is the note column. */
-export const MARGIN_PT = { left: 36, right: 110, top: 36, bottom: 36 } as const;
+export const MARGIN_PT = { left: 36, right: 110, top: 36, bottom: 68 } as const;
 /** x (pt) where the printed text column ends and the note margin begins. */
 export const TEXT_RIGHT_EDGE_PT = PAGE_WIDTH_PT - MARGIN_PT.right;
 

@@ -1,19 +1,20 @@
 # Setup and deployment
 
-Nothing in this repo has been deployed. This is the checklist to take it live, in order. Each step is independent enough to stop after.
+Both Workers were deployed on 2026-11-29 and the Dropbox round trip works. This is the checklist that got there, in order. Each step is independent enough to stop after.
 
 ## What is verified, and what is not
 
 | Area | State |
 |---|---|
-| Typesetting (Typst in WebAssembly) | Runs in the local Workers runtime. Measured there: 7-page markdown in about 0.25 s warm. Not yet run on Cloudflare's network; the 33 MB module's cold start is unmeasured |
-| `.mark` parsing | Pixel-identical to supernotelib on 66 pages from 30 public device files, including Manta files. Not yet run on a sidecar from your own tablet |
-| Ink thresholds (ticks, Done box, clustering) | Tuned on synthetic strokes only |
-| Model calls (Anthropic, Gemini) | Request shapes tested against fakes. No live call has been made; there were no API keys on the build machine |
-| Dropbox, GitHub, Notion, email | Tested against fakes of each API |
+| Typesetting (Typst in WebAssembly) | Runs on Cloudflare. Press starts in 185 to 434 ms (limit 1 s); a 2-page document went from received to rendered in about 4 s cold |
+| `.mark` parsing | Pixel-identical to supernotelib on 66 pages from 30 public device files. Two sidecars from the real Manta parsed with ink placed exactly over the print |
+| Ink thresholds (ticks, Done box, clustering) | Correct on two real calibration sheets (tick, X, filled, scribbled, Done). The thresholds that join free-standing writing into notes are first guesses |
+| Model calls (Anthropic, Gemini) | Live with both providers. The two-model reading of one real sheet was right on every note it attempted |
+| Dropbox | Live: delivery to the tablet folder, and ink pickup by the 5-minute poll |
+| GitHub, Notion, email, webhook sink | Tested against fakes of each API; not yet configured |
 | Manta plugin | Logic unit-tested. Never run on a device; the full build needs a JDK and Android SDK |
 
-So the first real document will find things. The order below surfaces them one at a time.
+The Manta's reader covers the bottom strip of the page with its own bar, which is why the footer and Done box sit 68 pt up from the bottom edge.
 
 ## 1. Cloudflare resources
 
