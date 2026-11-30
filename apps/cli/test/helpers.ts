@@ -36,6 +36,7 @@ export async function makeIo(over: Partial<Io> & { stdin?: string } = {}): Promi
     columns: undefined,
     now: Date.now,
     fetch: globalThis.fetch,
+    openBrowser: async () => false,
     ...rest,
   };
   return io;

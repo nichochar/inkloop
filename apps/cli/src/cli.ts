@@ -1,5 +1,5 @@
 import { makeCtx, parse, type Command } from "./command.ts";
-import { doctor, login, tokenCreate, tokenRevoke } from "./commands/account.ts";
+import { doctor, login, logout, tokenCreate, tokenRevoke } from "./commands/account.ts";
 import { dropboxAuth } from "./commands/dropbox.ts";
 import { cancel, done, list, status } from "./commands/items.ts";
 import { review } from "./commands/review.ts";
@@ -9,7 +9,7 @@ import type { Io } from "./io.ts";
 
 export const VERSION = "0.1.0";
 
-const COMMANDS: Command[] = [send, status, list, review, done, cancel, login, doctor, tokenCreate, tokenRevoke, dropboxAuth];
+const COMMANDS: Command[] = [send, status, list, review, done, cancel, login, logout, doctor, tokenCreate, tokenRevoke, dropboxAuth];
 
 const HELP = `inkloop: send documents to the tablet for a pen review, and fetch the review.
 

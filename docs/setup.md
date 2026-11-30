@@ -13,6 +13,7 @@ Both Workers were deployed on 2026-11-29 and the Dropbox round trip works. This 
 | Dropbox | Live: delivery to the tablet folder, and ink pickup by the 5-minute poll |
 | GitHub, Notion, email, webhook sink | Tested against fakes of each API; not yet configured |
 | Manta plugin | Logic unit-tested. Never run on a device; the full build needs a JDK and Android SDK |
+| MCP endpoint and OAuth | Tested in workerd against fakes and the official MCP SDK client (both the 2026-07-28 and 2025 protocols, its OAuth flow with registration and with a client metadata document). `inkloop login` in a browser tested against the hub under `wrangler dev`. **Not yet run on the deployed hub or with a real client** (Claude Code, claude.ai, Codex) |
 
 The Manta's reader covers the bottom strip of the page with its own bar, which is why the footer and Done box sit 68 pt up from the bottom edge.
 
@@ -24,7 +25,7 @@ npx wrangler d1 create inkloop                 # put the id in apps/hub/wrangler
 npx wrangler r2 bucket create inkloop-artifacts
 npx wrangler queues create inkloop-jobs
 npx wrangler queues create inkloop-jobs-dlq
-npx wrangler d1 migrations apply inkloop --remote -c apps/hub/wrangler.jsonc
+npx wrangler d1 migrations apply inkloop --remote -c apps/hub/wrangler.jsonc   # also after pulling new migrations
 ```
 
 Deploy press first (the hub binds to it), then the hub:
@@ -43,6 +44,7 @@ Set with `npx wrangler secret put <NAME> -c apps/hub/wrangler.jsonc`.
 | Secret | Needed for | How to get it |
 |---|---|---|
 | `INKLOOP_ADMIN_TOKEN` | Bootstrap admin access | Any long random string (`openssl rand -hex 32`) |
+| `OWNER_PASSWORD` | Approving MCP clients and `inkloop login` in a browser. Without it (or under 12 characters) every approval is refused | A password you keep in your password manager. Changing it signs every browser out; tokens already issued stay valid until revoked |
 | `FILE_SIGNING_KEY` | Expiring image links | Any long random string |
 | `DROPBOX_APP_KEY`, `DROPBOX_REFRESH_TOKEN` | Tablet delivery, inbox folder, Dropbox outbox | `inkloop dropbox-auth --app-key <key>` |
 | `DROPBOX_APP_SECRET` | Verifying Dropbox webhooks (optional; a 5-minute poll runs anyway) | Dropbox App Console |
@@ -51,13 +53,15 @@ Set with `npx wrangler secret put <NAME> -c apps/hub/wrangler.jsonc`.
 | `NOTION_TOKEN` | Notion sink | Internal integration, shared with the parent page |
 | `WEBHOOK_SECRET` | Webhook sink | Any string |
 
-Then mint working tokens and stop using the admin secret day to day:
+Then log in from each machine in a browser, and mint tokens only for automation:
 
 ```sh
-inkloop login --url https://<hub>            # paste INKLOOP_ADMIN_TOKEN once
-inkloop token create --name laptop --scopes submit,read
+inkloop login --url https://<hub>            # opens the approval page; --no-browser over SSH
+printf '%s' "$INKLOOP_ADMIN_TOKEN" | inkloop login --url https://<hub>   # admin, for minting
 inkloop token create --name ci --scopes submit,read --expires-days 90
 ```
+
+A browser login sees every item; a minted token sees only what it sent.
 
 ## 3. Settings
 
@@ -88,7 +92,23 @@ In the Dropbox App Console, add the webhook URL `https://<hub>/v1/hooks/dropbox`
 6. Send a URL and an email, and check the Notion page.
 7. Add `examples/github/explain-pr.yml` to one repo.
 
-## 7. The plugin
+## 7. AI clients (MCP)
+
+The MCP endpoint is `https://<hub>/mcp` (today `https://inkloop-hub.nicholascharriere.workers.dev/mcp`). Each client discovers the OAuth server from it, opens the approval page, and you enter `OWNER_PASSWORD` once per browser; later approvals are one click. None of these has been tried against the live hub yet.
+
+| Client | How |
+|---|---|
+| Claude Code | `claude mcp add --transport http --scope user inkloop https://<hub>/mcp`, then `/mcp` in a session, pick inkloop, Authenticate |
+| claude.ai (and Claude Desktop) | Settings > Connectors > Add custom connector, URL `https://<hub>/mcp`, then Connect |
+| Codex | `codex mcp add inkloop --url https://<hub>/mcp`, then `codex mcp login inkloop` |
+| Cursor | `~/.cursor/mcp.json`: `{"mcpServers": {"inkloop": {"url": "https://<hub>/mcp"}}}`, then Connect in the MCP settings |
+| ChatGPT | Settings > Apps & Connectors, developer mode, create a connector with the URL and OAuth |
+
+What to check first on the live hub: `curl -si https://<hub>/mcp` answers 401 with a `WWW-Authenticate` header naming `/.well-known/oauth-protected-resource/mcp`; that document and `/.well-known/oauth-authorization-server` load; then connect Claude Code and watch `npx wrangler tail -c apps/hub/wrangler.jsonc` for `oauth: approved`.
+
+To see or cut off clients: `GET /v1/oauth/grants` and `DELETE /v1/oauth/grants/<id>` with an admin token. `inkloop logout` revokes the CLI's own login.
+
+## 8. The plugin
 
 See `apps/plugin/README.md`. It has its own build, an install guide, and a device test checklist that starts with the riskiest assumption: whether the ink file on disk is current while a PDF is still open. Until that checklist passes, stay on `device.delivery: "dropbox"`.
 

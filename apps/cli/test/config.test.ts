@@ -90,7 +90,7 @@ describe("login", () => {
     expect(JSON.parse(await readFile(configPath(io), "utf8")).token).toBe(TOKEN);
   });
 
-  it("uses a hidden prompt on a terminal", async () => {
+  it("uses a hidden prompt on a terminal with --paste-token", async () => {
     let asked = "";
     const io = await makeIo({
       stdinIsTTY: true,
@@ -99,8 +99,29 @@ describe("login", () => {
         return TOKEN;
       },
     });
-    expect(await cli(io, "login", "--url", hub.url)).toBe(0);
+    expect(await cli(io, "login", "--url", hub.url, "--paste-token")).toBe(0);
     expect(asked).toBe("Token: ");
+    const piped = await makeIo({ stdin: TOKEN });
+    expect(await cli(piped, "login", "--url", hub.url, "--paste-token")).toBe(2);
+  });
+
+  it("on a terminal without a token, starts the browser login (and says when the hub cannot do it)", async () => {
+    const opened: string[] = [];
+    const io = await makeIo({ stdinIsTTY: true, openBrowser: async (u) => (opened.push(u), true) });
+    expect(await cli(io, "login", "--url", hub.url)).toBe(1);
+    expect(io.err).toContain("does not offer browser login");
+    expect(io.err).toContain("--paste-token");
+    expect(opened).toEqual([]);
+    await expect(stat(configPath(io))).rejects.toThrow();
+  });
+
+  it("logout forgets the token and keeps the URL", async () => {
+    const io = await makeIo();
+    await writeConfig(io, { url: hub.url, token: TOKEN });
+    expect(await cli(io, "logout")).toBe(0);
+    expect(JSON.parse(await readFile(configPath(io), "utf8"))).toEqual({ url: hub.url });
+    expect(await cli(io, "logout")).toBe(0);
+    expect(io.out).toContain("Not logged in");
   });
 
   it("does not save a rejected token", async () => {

@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { HubClient } from "./client.ts";
 import { loadConfig, requireHub, type ResolvedConfig } from "./config.ts";
+import { freshToken } from "./oauth.ts";
 import { usageError } from "./errors.ts";
 import type { Io } from "./io.ts";
 
@@ -38,8 +39,9 @@ export function makeCtx(io: Io): Ctx {
     io,
     config,
     async hub() {
-      const t = requireHub(await config());
-      return new HubClient(t.url, t.token, io.fetch);
+      const cfg = await config();
+      const t = requireHub(cfg);
+      return new HubClient(t.url, (await freshToken(io, cfg)) ?? t.token, io.fetch);
     },
   };
 }

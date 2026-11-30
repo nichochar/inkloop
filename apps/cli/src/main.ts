@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { run } from "./cli.ts";
 import { CliError, EXIT } from "./errors.ts";
@@ -38,6 +39,31 @@ function promptHidden(question: string): Promise<string> {
   });
 }
 
+/**
+ * The platform's URL opener, without a shell (the URL is one argument). No
+ * opener over SSH or on Linux without a display: the caller prints the URL.
+ */
+function openBrowser(url: string): Promise<boolean> {
+  const env = process.env;
+  if (env.SSH_CONNECTION || env.SSH_TTY) return Promise.resolve(false);
+  let cmd: string;
+  let args: string[];
+  if (process.platform === "darwin") [cmd, args] = ["open", [url]];
+  else if (process.platform === "win32") [cmd, args] = ["rundll32", ["url.dll,FileProtocolHandler", url]];
+  else {
+    if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return Promise.resolve(false);
+    [cmd, args] = ["xdg-open", [url]];
+  }
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+    child.once("error", () => resolve(false));
+    child.once("spawn", () => {
+      child.unref();
+      resolve(true);
+    });
+  });
+}
+
 const io: Io = {
   env: process.env,
   homedir: homedir(),
@@ -50,6 +76,7 @@ const io: Io = {
   columns: process.stdout.isTTY ? process.stdout.columns : undefined,
   now: Date.now,
   fetch: globalThis.fetch,
+  openBrowser,
 };
 
 process.exitCode = await run(process.argv.slice(2), io);

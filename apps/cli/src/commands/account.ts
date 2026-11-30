@@ -1,8 +1,10 @@
 import { HubClient } from "../client.ts";
 import { bool, intOption, list, str, type Command } from "../command.ts";
-import { configPath, loadConfig, normalizeUrl, saveConfig } from "../config.ts";
+import { configPath, loadConfig, normalizeUrl, saveConfig, type OAuthStored } from "../config.ts";
+import { browserLogin, freshToken, revokeLogin } from "../oauth.ts";
 import { CliError, EXIT, HubError, usageError } from "../errors.ts";
 import { json } from "../format.ts";
+import type { Io } from "../io.ts";
 
 export interface Whoami {
   /** Null for the bootstrap admin credential. */
@@ -25,40 +27,92 @@ export async function whoami(hub: HubClient): Promise<Whoami> {
   }
 }
 
+/** The saved config alone: INKLOOP_URL/INKLOOP_TOKEN ignored, XDG_CONFIG_HOME kept (it says where the file is). */
+const savedOnly = (io: Io): Io => ({ ...io, env: io.env.XDG_CONFIG_HOME ? { XDG_CONFIG_HOME: io.env.XDG_CONFIG_HOME } : {} });
+
 export const login: Command = {
   name: "login",
-  summary: "Save the hub URL and your token",
+  summary: "Log in to the hub (in a browser, or with a token)",
   positionals: 0,
-  options: { url: { type: "string" }, token: { type: "string" } },
-  help: `Usage: inkloop login --url <hub> [--token <token>]
+  options: {
+    url: { type: "string" },
+    token: { type: "string" },
+    "paste-token": { type: "boolean" },
+    browser: { type: "boolean" },
+    "no-browser": { type: "boolean" },
+  },
+  help: `Usage: inkloop login --url <hub> [--no-browser | --paste-token | --token <token>]
 
-Verifies the token against the hub, then saves both to
-~/.config/inkloop/config.json (mode 0600). Without --token, the token is read
-from stdin when it is piped, otherwise from a hidden prompt. Prefer those: a
---token value stays in your shell history.
+On a terminal, opens your browser on the hub's approval page: enter the owner
+password once (the browser is remembered for 30 days) and click Approve. The
+CLI then holds a token that refreshes itself; nothing to copy.
+  --no-browser     For a shell on another machine: prints the address to open
+                   in any browser, then asks for the address the browser ended on
+  --browser        Use the browser flow even when stdin is not a terminal
+  --paste-token    Type a token minted with \`inkloop token create\` (hidden prompt)
+  --token <t>      Use this token (it stays in your shell history; prefer piping)
 
+With a token piped on stdin (CI), that token is used. Either way the login is
+checked against the hub and saved to ~/.config/inkloop/config.json (mode 0600).
 INKLOOP_URL and INKLOOP_TOKEN, when set, override the saved values.`,
   async run({ values }, ctx) {
     const { io } = ctx;
-    const existing = await loadConfig({ ...io, env: {} });
+    const existing = await loadConfig(savedOnly(io));
     const rawUrl = str(values, "url") ?? existing.url;
     if (!rawUrl) throw usageError("--url is required, e.g. inkloop login --url https://inkloop.example.com");
     const url = normalizeUrl(rawUrl);
     let token = str(values, "token")?.trim();
-    if (!token) {
+    const pasteToken = bool(values, "paste-token");
+    const noBrowser = bool(values, "no-browser");
+    const useBrowser = !token && !pasteToken && (bool(values, "browser") || noBrowser || io.stdinIsTTY);
+
+    let oauth: OAuthStored | undefined;
+    if (useBrowser) {
+      // Reuse this machine's registration with the same hub.
+      const clientId = existing.oauth && normalizeUrl(existing.oauth.issuer) === url ? existing.oauth.client_id : undefined;
+      const r = await browserLogin(io, url, { noBrowser, ...(clientId ? { clientId } : {}) });
+      token = r.token;
+      oauth = r.oauth;
+    } else if (!token) {
+      if (pasteToken && !io.stdinIsTTY) throw usageError("--paste-token needs a terminal; pipe the token on stdin instead");
       token = io.stdinIsTTY
         ? (await io.promptHidden("Token: ")).trim()
         : Buffer.from(await io.readStdin()).toString("utf8").trim();
     }
-    if (!token) throw usageError("no token given");
+    if (!token) throw usageError("no token given: pipe one on stdin, or use --browser to log in in a browser");
     if (/\s/.test(token)) throw usageError("the token must be a single word");
 
     const me = await whoami(new HubClient(url, token, io.fetch));
-    const path = await saveConfig(io, { url, token });
+    const path = await saveConfig(io, { url, token, ...(oauth ? { oauth } : {}) });
     io.stdout(`Logged in to ${url} as ${me.name} (${me.scopes.join(", ")}). Saved to ${path}\n`);
     if (io.env.INKLOOP_URL || io.env.INKLOOP_TOKEN) {
       io.stderr("Note: INKLOOP_URL/INKLOOP_TOKEN are set in this shell and override the saved config.\n");
     }
+  },
+};
+
+export const logout: Command = {
+  name: "logout",
+  summary: "Forget the saved token (and revoke a browser login)",
+  positionals: 0,
+  options: {},
+  help: `Usage: inkloop logout
+
+Removes the token from ~/.config/inkloop/config.json and keeps the hub URL.
+A browser login is also revoked on the hub. Minted tokens stay valid until an
+admin revokes them (inkloop token revoke).`,
+  async run(_args, ctx) {
+    const { io } = ctx;
+    const saved = await loadConfig(savedOnly(io));
+    if (!saved.token) {
+      io.stdout("Not logged in.\n");
+      return;
+    }
+    let revoked = false;
+    if (saved.oauth && saved.url) revoked = await revokeLogin(io, normalizeUrl(saved.url), saved.oauth);
+    const path = await saveConfig(io, saved.url ? { url: saved.url } : {});
+    io.stdout(`Logged out${saved.oauth ? (revoked ? "; the browser login is revoked on the hub" : "; could not reach the hub to revoke the browser login") : ""}. Updated ${path}\n`);
+    if (io.env.INKLOOP_TOKEN) io.stderr("Note: INKLOOP_TOKEN is still set in this shell.\n");
   },
 };
 
@@ -191,15 +245,23 @@ sinks and routes), and that your token is accepted. Exit code 1 if anything fail
         add("url", false, (e as Error).message);
       }
     }
-    add("token", cfg.token ? true : false, cfg.token ? `set (from ${cfg.tokenSource === "env" ? "INKLOOP_TOKEN" : "config"})` : "not set");
+    let token = cfg.token;
+    if (cfg.token) {
+      try {
+        token = await freshToken(io, cfg);
+        add("token", true, `set (from ${cfg.tokenSource === "env" ? "INKLOOP_TOKEN" : cfg.oauth ? "browser login, refreshed automatically" : "config"})`);
+      } catch (e) {
+        add("token", false, (e as Error).message);
+      }
+    } else add("token", false, "not set");
 
     if (url) {
-      const hub = new HubClient(url, cfg.token, io.fetch);
+      const hub = new HubClient(url, token, io.fetch);
       try {
         // The token unlocks the detail; without one the hub only says whether it is up.
         const res = await io.fetch(hub.url("/healthz"), {
           signal: AbortSignal.timeout(15_000),
-          ...(cfg.token ? { headers: { authorization: `Bearer ${cfg.token}` } } : {}),
+          ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
         });
         health = (await res.json()) as Health;
         const configOk = health.config?.ok ?? health.config_valid ?? false;
@@ -208,7 +270,7 @@ sinks and routes), and that your token is accepted. Exit code 1 if anything fail
       } catch (e) {
         add("hub", false, `cannot reach ${url}: ${(e as Error & { cause?: { code?: string } }).cause?.code ?? (e as Error).message}`);
       }
-      if (cfg.token && health) {
+      if (token && health) {
         try {
           me = await whoami(hub);
           add("auth", true, `${me.name} (${me.scopes.join(", ")})`);

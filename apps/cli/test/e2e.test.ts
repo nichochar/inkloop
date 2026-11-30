@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tempDir } from "./helpers.ts";
+import { readFile as readText, stat } from "node:fs/promises";
+import { configPath } from "../src/config.ts";
+import { cli, makeIo, tempDir } from "./helpers.ts";
 
 /**
  * The real CLI entry against the real hub Worker under `wrangler dev --local`
@@ -20,6 +22,7 @@ const hubDir = join(repo, "apps/hub");
 const WRANGLER = join(repo, "node_modules/.bin/wrangler");
 const BIN = join(repo, "apps/cli/src/main.ts");
 const ADMIN = "adm_e2e_" + Math.random().toString(36).slice(2);
+const OWNER_PASSWORD = "e2e owner password " + Math.random().toString(36).slice(2);
 const exec = promisify(execFile);
 
 let dir: string;
@@ -58,7 +61,7 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${port}`;
   server = spawn(
     WRANGLER,
-    ["dev", "--local", "--config", config, "--persist-to", state, "--ip", "127.0.0.1", "--port", String(port), "--var", `INKLOOP_ADMIN_TOKEN:${ADMIN}`, "--var", "FILE_SIGNING_KEY:e2e"],
+    ["dev", "--local", "--config", config, "--persist-to", state, "--ip", "127.0.0.1", "--port", String(port), "--var", `INKLOOP_ADMIN_TOKEN:${ADMIN}`, "--var", "FILE_SIGNING_KEY:e2e", "--var", `OWNER_PASSWORD:${OWNER_PASSWORD}`, "--var", `INKLOOP_CONFIG:${JSON.stringify({ public_base_url: url })}`],
     { cwd: dir, env: wranglerEnv, detached: true, stdio: "ignore" },
   );
   for (let i = 0; ; i++) {
@@ -153,5 +156,80 @@ describe("CLI against the real hub Worker", () => {
     const r = await inkloop(["list"], { token });
     expect(r.code).toBe(4);
     expect(r.err + r.out).not.toContain(token);
+  });
+});
+
+/** What the owner does in the browser: open the approval page, enter the password, Approve, follow the redirect. */
+async function approveInBrowser(authUrl: string): Promise<void> {
+  const page = await fetch(authUrl, { redirect: "manual" });
+  expect(page.status).toBe(200);
+  const cookie = page.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const html = await page.text();
+  expect(html).toContain("inkloop CLI");
+  expect(html).toContain("the inkloop HTTP API");
+  const fields = Object.fromEntries([...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1]!, m[2]!.replace(/&amp;/g, "&")]));
+  const post = await fetch(`${url}/oauth/authorize`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/x-www-form-urlencoded", cookie, origin: url },
+    body: new URLSearchParams({ ...fields, decision: "approve", password: OWNER_PASSWORD }).toString(),
+  });
+  expect(post.status).toBe(302);
+  await fetch(post.headers.get("location")!);
+}
+
+describe("browser login against the real hub Worker", () => {
+  it("logs in through the approval page, refreshes once under parallel use, sees every item, and logs out", async () => {
+    const opened: string[] = [];
+    let clock = Date.now();
+    const io = await makeIo({
+      env: { XDG_CONFIG_HOME: join(dir, "browser-config") },
+      stdinIsTTY: true,
+      now: () => clock,
+      openBrowser: async (u) => {
+        opened.push(u);
+        void approveInBrowser(u);
+        return true;
+      },
+    });
+    expect(await cli(io, "login", "--url", url)).toBe(0);
+    expect(io.out).toMatch(/as oauth: inkloop CLI \(.+\) \(submit, read\)/);
+    expect(io.err).toContain("Opened your browser");
+    const auth = new URL(opened[0]!);
+    expect(auth.searchParams.get("resource")).toBe(url);
+    expect(auth.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    const path = configPath(io);
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    const first = JSON.parse(await readText(path, "utf8")) as { token: string; oauth: { refresh_token: string; client_id: string } };
+    expect(first.token).toMatch(/^ilk_/);
+    expect(first.oauth.refresh_token).toMatch(/^ilr_/);
+    expect(io.out + io.err).not.toContain(first.token);
+
+    // A browser login is the owner's: it sees items minted tokens sent.
+    expect(await cli(io, "list", "--json")).toBe(0);
+    expect((JSON.parse(io.out) as { items: { title: string }[] }).items.map((i) => i.title)).toContain("E2E plan");
+
+    // An hour later the token is refreshed before use; two commands at once rotate it only once.
+    clock += 2 * 3600_000;
+    const [a, b] = await Promise.all([cli(io, "list"), cli(await makeIo({ ...io, out: "", err: "" } as never), "list")]);
+    expect([a, b]).toEqual([0, 0]);
+    const second = JSON.parse(await readText(path, "utf8")) as typeof first;
+    expect(second.token).not.toBe(first.token);
+    expect(second.oauth.refresh_token).not.toBe(first.oauth.refresh_token);
+    expect(second.oauth.client_id).toBe(first.oauth.client_id);
+    // The rotated-out refresh token is dead, and the grant survived (no reuse was detected).
+    expect(await cli(io, "doctor")).toBe(0);
+
+    // Logging in again reuses this machine's registration.
+    opened.length = 0;
+    expect(await cli(io, "login", "--url", url)).toBe(0);
+    expect(new URL(opened[0]!).searchParams.get("client_id")).toBe(first.oauth.client_id);
+    const third = JSON.parse(await readText(path, "utf8")) as typeof first;
+
+    expect(await cli(io, "logout")).toBe(0);
+    expect(io.out).toContain("revoked on the hub");
+    expect(JSON.parse(await readText(path, "utf8"))).toEqual({ url });
+    const after = await fetch(`${url}/v1/whoami`, { headers: { authorization: `Bearer ${third.token}` } });
+    expect(after.status).toBe(401);
   });
 });

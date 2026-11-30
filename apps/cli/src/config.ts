@@ -3,9 +3,19 @@ import { dirname, join } from "node:path";
 import { CliError, EXIT, usageError } from "./errors.ts";
 import type { Io } from "./io.ts";
 
+/** A browser login (`inkloop login` without a token): what refreshing the access token needs. */
+export interface OAuthStored {
+  issuer: string;
+  client_id: string;
+  refresh_token: string;
+  /** Unix ms when `token` expires. */
+  expires_at: number;
+}
+
 export interface StoredConfig {
   url?: string;
   token?: string;
+  oauth?: OAuthStored;
 }
 
 export type Source = "env" | "file";
@@ -19,6 +29,13 @@ export interface ResolvedConfig {
   urlSource?: Source;
   token?: string;
   tokenSource?: Source;
+  /** Set when the saved token came from a browser login and can be refreshed. */
+  oauth?: OAuthStored;
+}
+
+function isOAuthStored(v: unknown): v is OAuthStored {
+  const o = v as Record<string, unknown> | null;
+  return !!o && typeof o === "object" && typeof o.issuer === "string" && typeof o.client_id === "string" && typeof o.refresh_token === "string" && typeof o.expires_at === "number";
 }
 
 /**
@@ -65,6 +82,7 @@ export async function loadConfig(io: Io): Promise<ResolvedConfig> {
     const p = parsed as Record<string, unknown>;
     if (typeof p.url === "string" && p.url) stored.url = p.url;
     if (typeof p.token === "string" && p.token) stored.token = p.token;
+    if (isOAuthStored(p.oauth)) stored.oauth = p.oauth;
   } catch (e) {
     if (e instanceof CliError) throw e;
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -76,11 +94,11 @@ export async function loadConfig(io: Io): Promise<ResolvedConfig> {
   if (envUrl) Object.assign(out, { url: envUrl, urlSource: "env" });
   else if (stored.url) Object.assign(out, { url: stored.url, urlSource: "file" });
   if (envToken) Object.assign(out, { token: envToken, tokenSource: "env" });
-  else if (stored.token) Object.assign(out, { token: stored.token, tokenSource: "file" });
+  else if (stored.token) Object.assign(out, { token: stored.token, tokenSource: "file", ...(stored.oauth ? { oauth: stored.oauth } : {}) });
   return out;
 }
 
-/** Writes atomically with mode 0600 in a 0700 directory: the file holds a bearer token. */
+/** Writes atomically with mode 0600 in a 0700 directory: the file holds a bearer token (and maybe a refresh token). */
 export async function saveConfig(io: Io, cfg: StoredConfig): Promise<string> {
   const path = configPath(io);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });

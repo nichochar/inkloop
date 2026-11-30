@@ -19,7 +19,7 @@ A 7-minute explainer: [`docs/media/inkloop-explainer.mp4`](docs/media/inkloop-ex
 source -> typeset -> tablet -> ink -> Done -> interpret -> sinks
 ```
 
-1. A **source** accepts a document: the HTTP API (CLI, agent skill, GitHub Action), email, a Dropbox inbox folder, or a URL.
+1. A **source** accepts a document: the MCP endpoint (Claude Code, claude.ai, Codex...), the HTTP API (CLI, agent skill, GitHub Action), email, a Dropbox inbox folder, or a URL.
 2. It is **typeset** for the Manta's 3:4 screen with a wide note margin. Task lists become tickable boxes, `answer` blocks become handwriting boxes, and every page gets a Done box.
 3. A **device transport** puts the PDF on the tablet: the Dropbox folder the Manta already syncs, or the inkloop plugin on the tablet.
 4. You annotate. Nothing happens until you tick **Done** on any page (or press Done in the plugin, or run `inkloop done <id>`).
@@ -34,7 +34,7 @@ source -> typeset -> tablet -> ink -> Done -> interpret -> sinks
 | `packages/render` | Typesetting with Typst compiled to WebAssembly (markdown, HTML, text, PDF in) |
 | `packages/ink` | Supernote `.mark` parser, ink segmentation, crops, annotated PDF |
 | `packages/interpret` | Vision-model transcription and review assembly |
-| `apps/hub` | Worker `inkloop-hub`: API, email, queue pipeline, sources, device transports, sinks |
+| `apps/hub` | Worker `inkloop-hub`: API, MCP endpoint and OAuth, email, queue pipeline, sources, device transports, sinks |
 | `apps/press` | Worker `inkloop-press`: stateless typesetting and ink analysis, no credentials |
 | `apps/cli` | The `inkloop` command |
 | `apps/plugin` | Supernote Manta plugin with Fetch and Done (separate install; unverified on device) |
@@ -63,7 +63,7 @@ Use the CLI:
 
 ```sh
 npm link -w @inkloop/cli
-inkloop login --url http://localhost:8787
+inkloop login --url http://localhost:8787     # browser approval (needs OWNER_PASSWORD in .dev.vars)
 inkloop send plan.md --kind plan
 inkloop send https://example.com/article
 inkloop list
@@ -81,5 +81,5 @@ inkloop review <id> --download ./review
 
 - Dropbox access is limited in code to `/Supernote` and `/Inkloop`. PDFs are added, never overwritten. `.mark` files are never written, moved or deleted.
 - Untrusted input (markdown, PDFs, `.mark` bytes) is processed in `inkloop-press`, which holds no credentials.
-- Tokens are stored hashed, scoped (`submit`, `read`, `device`, `admin`) and revocable one by one.
+- Tokens are stored hashed, scoped (`submit`, `read`, `device`, `admin`) and revocable one by one. AI clients connect over OAuth, approved by the owner with a password; nobody copies tokens around.
 - Never commit `.dev.vars`, `*.secrets`, tokens, or real handwriting.

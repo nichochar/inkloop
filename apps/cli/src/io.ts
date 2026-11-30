@@ -13,4 +13,6 @@ export interface Io {
   columns: number | undefined;
   now(): number;
   fetch: typeof fetch;
+  /** Opens a URL in the user's browser; false when there is no way to (no display, a remote shell). */
+  openBrowser(url: string): Promise<boolean>;
 }
