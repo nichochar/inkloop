@@ -34,6 +34,8 @@ static FONT_DATA: &[&[u8]] = &[
     include_bytes!("../fonts/Literata-BoldItalic.ttf"),
     include_bytes!("../fonts/JetBrainsMonoNL-Regular.ttf"),
     include_bytes!("../fonts/JetBrainsMonoNL-Bold.ttf"),
+    // Maths (OpenType MATH table), Book weight: darker strokes than Regular, which suits e-ink.
+    include_bytes!("../fonts/NewCMMath-Book.otf"),
     // Fallbacks, picked by coverage: monochrome emoji (colour emoji dither badly
     // on e-ink), then arrows, check marks, box drawing and other symbols.
     include_bytes!("../fonts/NotoEmoji-VF.ttf"),

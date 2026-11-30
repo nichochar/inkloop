@@ -95,3 +95,48 @@ describe("hostile input never breaks compilation or injects Typst", () => {
     console.log(`500 KB markdown: ${out.layout.pages} pages in ${ms.toFixed(0)} ms (Node)`);
   }, 300_000);
 });
+
+describe("hostile maths never escapes maths mode or breaks the document", () => {
+  const HOSTILE_MATH: [string, string][] = [
+    ["Typst code inside \\text", '$\\text{#read("/etc/passwd")}$ and $\\text{#panic("x")}$'],
+    ["a quote closing \\text early", '$\\text{" + read("/img/1.png") + "}$'],
+    ["unknown commands named like Typst functions", "$\\read{x}$ $\\std$ $\\eval{1}$ $\\image{x}$ $\\answer{ans9}$ $\\blk{x}$"],
+    ["a trailing backslash before the closing dollar", "$x \\\\$ then $y$ after"],
+    ["comment syntax", "$a // b$ and $a /* b$ and $*/$"],
+    ["dollars and hashes inside", "$\\$ \\# x$ and $$\\#import$$"],
+    ["unbalanced delimiters", "$\\frac{1}{$ $\\left( x$ $x^{2$ $}$ $\\right)$ $\\begin{pmatrix} a$"],
+    ["recursive macros", "$\\def\\a{\\a\\a}\\a$ and $\\newcommand{\\b}{\\b \\b}\\b$ and $\\let\\c=\\c \\c$"],
+    ["line separators", "$a #panic()$ and $b\u0085c$"],
+    ["Typst syntax", '$#set page(width: 1pt)$ $#import "/etc/passwd"$ $@ref <label>$ $[[x]]$'],
+  ];
+
+  for (const [name, text] of HOSTILE_MATH) {
+    it(name, async () => {
+      const md = `# Maths\n\n${text}\n\n$$\n${text.replace(/\$/g, "")}\n$$\n\n- [ ] ${text}\n\n| ${text.replace(/\|/g, "")} |\n|---|\n| x |\n`;
+      const out = await run(md, "markdown");
+      expect(fellBack(out.warnings), out.warnings.join("; ")).toBe(false);
+      expect(() => LayoutMap.parse(out.layout)).not.toThrow();
+      // Nothing outside the source gained a field or a block.
+      expect(out.layout.fields.filter((f) => f.kind !== "done").map((f) => f.id)).toEqual(["cb1"]);
+      expect(out.layout.blocks.map((b) => b.type)).toEqual(["heading", "paragraph", "math", "list", "table"]);
+      for (const png of out.pagePngs) expect(inkInMargin(png)).toBe(0);
+    });
+  }
+
+  it("survives 300 random formulas built from LaTeX and Typst syntax", async () => {
+    const rand = seeded(7);
+    const tokens = ["\\frac", "\\sqrt", "{", "}", "^", "_", "&", "\\\\", "\\left(", "\\right)", "\\text{", "#", '"', "\\", "x", "2", "+", "=", "\\alpha", "\\begin{pmatrix}", "\\end{pmatrix}", "\\begin{cases}", "\\end{cases}", "(", ")", "[", "]", "//", "/*", "\\$", ";", ",", ":", "..", "'", " ", "\\hat", "\\mathbb{R}", "\\read", "read(", "std.", " "];
+    for (let d = 0; d < 10; d++) {
+      const parts: string[] = [];
+      for (let f = 0; f < 30; f++) {
+        let tex = "";
+        const len = 1 + Math.floor(rand() * 20);
+        for (let i = 0; i < len; i++) tex += tokens[Math.floor(rand() * tokens.length)];
+        parts.push(rand() < 0.5 ? `Inline $${tex}$ here.` : `$$\n${tex}\n$$`);
+      }
+      const out = await run(parts.join("\n\n"), "markdown");
+      expect(fellBack(out.warnings), out.warnings.join("; ")).toBe(false);
+      for (const png of out.pagePngs) expect(inkInMargin(png)).toBe(0);
+    }
+  }, 120_000);
+});

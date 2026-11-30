@@ -2,11 +2,13 @@ import { Readability } from "@mozilla/readability";
 import { fromHtml } from "hast-util-from-html";
 import { toMdast } from "hast-util-to-mdast";
 import { parseHTML } from "linkedom";
-import type { Code, Heading, Paragraph, PhrasingContent, Root, RootContent } from "mdast";
+import type { Code, Heading, Nodes, Paragraph, PhrasingContent, Root, RootContent } from "mdast";
+import type { Math } from "mdast-util-math";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { plainText, type EmitOptions } from "./emit.ts";
+import { remarkMathStrict } from "./math-syntax.ts";
 
 export interface ParsedSource {
   root: Root;
@@ -17,7 +19,7 @@ export interface ParsedSource {
   byline?: string;
 }
 
-const markdown = unified().use(remarkParse).use(remarkGfm).freeze();
+const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkMathStrict).freeze();
 
 const normalise = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -36,6 +38,7 @@ export function parseMarkdown(source: string, givenTitle: string): ParsedSource 
     text = fm[0].replace(/[^\n]/g, "") + text.slice(fm[0].length);
   }
   const root = markdown.parse(text);
+  promoteMath(root, text);
   const first = root.children.find((n) => n.type !== "html" && n.type !== "definition");
   const h1Title = first?.type === "heading" && first.depth === 1 ? plainText(first) : undefined;
   const title = fmTitle ?? h1Title;
@@ -45,6 +48,34 @@ export function parseMarkdown(source: string, givenTitle: string): ParsedSource 
     options.shiftHeadings = !root.children.some((n) => n !== first && n.type === "heading" && n.depth === 1);
   }
   return { root, options, ...(title ? { title } : {}) };
+}
+
+/** A `latex` fence holding a whole document (or preamble) is code to show, not a formula. */
+const LATEX_DOCUMENT = /\\(documentclass|usepackage|begin\s*\{document\}|section|chapter|newcommand|def)(?![a-zA-Z])/;
+
+/**
+ * Display maths written other ways becomes a `math` node, so it is typeset
+ * and mapped like a `$$` block: a paragraph that is nothing but `$$...$$`, and
+ * a fenced block whose language is `math`, `latex` or `tex`.
+ */
+function promoteMath(node: Nodes, source: string): void {
+  if (!("children" in node)) return;
+  const children = node.children as Nodes[];
+  for (const [i, child] of children.entries()) {
+    let math: Math | undefined;
+    if (child.type === "paragraph" && child.children.length === 1 && child.children[0]!.type === "inlineMath") {
+      const start = child.children[0]!.position?.start.offset;
+      if (start !== undefined && source.startsWith("$$", start)) math = { type: "math", value: child.children[0]!.value };
+    } else if (child.type === "code" && /^(math|latex|tex)$/i.test(child.lang ?? "")) {
+      if (child.lang!.toLowerCase() === "math" || !LATEX_DOCUMENT.test(child.value)) math = { type: "math", value: child.value };
+    }
+    if (math) {
+      if (child.position) math.position = child.position;
+      children[i] = math;
+    } else {
+      promoteMath(child, source);
+    }
+  }
 }
 
 /**

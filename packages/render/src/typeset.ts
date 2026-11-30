@@ -82,6 +82,13 @@ export const MAX_TEXT_PAGES = 400;
 export const MAX_PDF_PAGES = 200;
 
 /**
+ * Compiles spent tracing formulas Typst rejects, per attempt. Each round sets
+ * the formulas named by the errors in source and compiles again; past this,
+ * every formula prints as source.
+ */
+export const MAX_MATH_ROUNDS = 6;
+
+/**
  * Typst keeps whole laid-out documents alive while it iterates on
  * introspection (about 0.25 MiB per page of prose), so long documents are laid
  * out in chunks of roughly this much Typst code (~25 pages of prose) to stay
@@ -120,7 +127,7 @@ export function typeset(engine: TypstEngine, input: TypesetInput, options: Types
       pdf: rendered.pdf,
       pagePngs,
       layout: buildLayout(input.docId, rendered.pages, plan.blocks, plan.fields, rendered.regions),
-      warnings: [...plan.warnings, ...rendered.typstWarnings],
+      warnings: [...plan.warnings, ...mathFitWarnings(rendered.regions, plan.formulaLines ?? []), ...rendered.typstWarnings],
       ...(plan.sourceTitle ? { sourceTitle: plan.sourceTitle } : {}),
     };
   });
@@ -139,6 +146,8 @@ interface Plan {
   pages?: number[];
   /** A compiled single-chunk document, kept from validation so it is not laid out twice. */
   single?: CompiledDocument;
+  /** Source line of each formula, by number. */
+  formulaLines?: (number | undefined)[];
 }
 
 interface Chunk {
@@ -195,45 +204,81 @@ function planText(engine: TypstEngine, input: TypesetInput, meta: DocMeta): Plan
   const attempts: { parsed: ParsedSource; extra: EmitOptions; note?: string }[] = [{ parsed, extra: {}, ...(note ? { note } : {}) }];
   if (!note) {
     attempts.push({ parsed, extra: { noImages: true }, note: "typesetting failed with images; printed without them" });
+    attempts.push({ parsed, extra: { noImages: true, noMath: true }, note: "typesetting failed with maths; printed every formula as LaTeX source" });
     attempts.push({ parsed: preformatted(text), extra: {}, note: "typesetting failed; printed the source as plain text" });
   }
 
   let lastError: unknown;
   let hadImages = false;
+  let hadMath = false;
   for (const [i, attempt] of attempts.entries()) {
-    // Retrying without images only helps when the first attempt had some.
-    if (attempt.extra.noImages && !hadImages) continue;
-    let emitted: Emitted;
-    try {
-      emitted = emit(attempt.parsed.root, { ...attempt.parsed.options, ...attempt.extra });
-    } catch (e) {
-      // The emitter recurses over the tree; whatever breaks it, the next attempt is plainer.
-      lastError = e;
-      continue;
-    }
-    if (i === 0) hadImages = emitted.files.size > 0;
-    const warnings = [...emitted.warnings];
-    if (attempt.note) warnings.unshift(lastError === undefined ? attempt.note : `${attempt.note} (${describe(lastError)})`);
-    const plan: Plan = {
-      chunks: chunkStatements(emitted.statements),
-      files: emitted.files,
-      meta: emitted.titleBlockId ? { titleBlockId: emitted.titleBlockId } : {},
-      blocks: emitted.blocks,
-      fields: emitted.fields,
-      warnings,
-      ...(parsed.title ? { sourceTitle: parsed.title } : {}),
-    };
-    try {
-      layOut(engine, plan, meta);
-      const missing = missingScripts(engine, [meta.title, meta.sourceLabel ?? "", ...plan.blocks.map((b) => b.text)].join("\n"));
-      if (missing) plan.warnings.push(missing);
-      return plan;
-    } catch (e) {
-      if (!(e instanceof TypstCompileError) && !String(e).includes("typst engine trapped")) throw e;
-      lastError = e;
+    // Retrying without images (or maths) only helps when the first attempt had some.
+    if (attempt.extra.noImages && !attempt.extra.noMath && !hadImages) continue;
+    if (attempt.extra.noMath && !hadMath) continue;
+    // Formulas Typst rejected, by number, with its reason: they print as source on the next round.
+    const mathSource = new Map<number, string>();
+    for (let round = 0; ; round++) {
+      let emitted: Emitted;
+      try {
+        emitted = emit(attempt.parsed.root, { ...attempt.parsed.options, ...attempt.extra, mathSource });
+      } catch (e) {
+        // The emitter recurses over the tree; whatever breaks it, the next attempt is plainer.
+        lastError = e;
+        break;
+      }
+      if (i === 0 && round === 0) {
+        hadImages = emitted.files.size > 0;
+        hadMath = emitted.formulaLines.length > 0;
+      }
+      const warnings = [...emitted.warnings];
+      if (attempt.note) warnings.unshift(lastError === undefined ? attempt.note : `${attempt.note} (${describe(lastError)})`);
+      const plan: Plan = {
+        chunks: chunkStatements(emitted.statements),
+        files: emitted.files,
+        meta: emitted.titleBlockId ? { titleBlockId: emitted.titleBlockId } : {},
+        blocks: emitted.blocks,
+        fields: emitted.fields,
+        warnings,
+        formulaLines: emitted.formulaLines,
+        ...(parsed.title ? { sourceTitle: parsed.title } : {}),
+      };
+      try {
+        layOut(engine, plan, meta);
+        const missing = missingScripts(engine, [meta.title, meta.sourceLabel ?? "", ...plan.blocks.map((b) => b.text)].join("\n"));
+        if (missing) plan.warnings.push(missing);
+        return plan;
+      } catch (e) {
+        if (!(e instanceof TypstCompileError) && !String(e).includes("typst engine trapped")) throw e;
+        const rejected = e instanceof TypstCompileError && round < MAX_MATH_ROUNDS ? rejectedFormulas(e) : new Map<number, string>();
+        const fresh = [...rejected].filter(([n]) => !mathSource.has(n));
+        if (fresh.length === 0) {
+          lastError = e;
+          break;
+        }
+        for (const [n, why] of fresh) mathSource.set(n, why);
+      }
     }
   }
   throw lastError;
+}
+
+/** Typst's line breaks (`is_newline` in typst-syntax), which its diagnostics count lines by. */
+const TYPST_LINES = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/;
+
+/**
+ * Formulas a compile error points at: each formula sits on a line of its own
+ * starting with its marker comment, so an error's line names it.
+ */
+function rejectedFormulas(e: TypstCompileError): Map<number, string> {
+  const out = new Map<number, string>();
+  if (!e.source) return out;
+  const lines = e.source.split(TYPST_LINES);
+  for (const d of e.diagnostics) {
+    if (d.severity !== "error" || !d.line) continue;
+    const m = /^\/\*m(\d+)\*\//.exec(lines[d.line - 1] ?? "");
+    if (m) out.set(Number(m[1]), `typst: ${d.message.length > 120 ? `${d.message.slice(0, 120)}…` : d.message}`);
+  }
+  return out;
 }
 
 /**
@@ -410,6 +455,19 @@ async function mergePdfs(parts: Uint8Array[], meta: DocMeta, input: TypesetInput
   return merged.save({ useObjectStreams: true });
 }
 
+/** One warning per display formula that had to be shrunk or broken to fit the column (marked `mathfit-N`). */
+function mathFitWarnings(regions: Region[], formulaLines: (number | undefined)[]): string[] {
+  const seen = new Set<number>();
+  for (const r of regions) {
+    const m = /^mathfit-(\d+)$/.exec(r.id);
+    if (m) seen.add(Number(m[1]));
+  }
+  return [...seen].sort((a, b) => a - b).map((n) => {
+    const line = formulaLines[n];
+    return `the formula${line ? ` on line ${line}` : ""} is wider than the text column; printed smaller or broken across lines to fit`;
+  });
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
 
 function buildLayout(
@@ -464,6 +522,7 @@ function buildLayout(
       label: f.label,
       block_id: f.block_id,
       ...(f.prechecked !== undefined ? { prechecked: f.prechecked } : {}),
+      ...(f.math ? { math: true } : {}),
     });
   }
 

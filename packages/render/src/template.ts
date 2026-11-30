@@ -51,8 +51,10 @@ export function preamble(meta: DocMeta): string {
 #let rule-ink = luma(40)
 #let body-size = ${pt(BODY_SIZE_PT)}
 #let meta-size = 7.5pt
-#let serif = ("Literata",)
-#let mono = ("JetBrains Mono NL",)
+// Preamble names are hyphenated or not maths names: maths mode looks names up
+// in this scope first, so a plain \`serif\` would shadow the maths function.
+#let serif-font = ("Literata",)
+#let mono-font = ("JetBrains Mono NL",)
 #let M = (
   title: ${str(meta.title)},
   shown-title: ${str(breakLongWords(meta.title, 20, 12))},
@@ -87,7 +89,7 @@ export function preamble(meta: DocMeta): string {
     // Physical page numbers, offset when this is one chunk of a longer document.
     let n = here().page() + M.first-page - 1
     let total = if M.total != none { M.total } else { counter(page).final().first() }
-    set text(font: serif, size: meta-size, fill: ink, hyphenate: false)
+    set text(font: serif-font, size: meta-size, fill: ink, hyphenate: false)
     set par(justify: false)
     place(top + left, dx: ${pt(MARGIN_PT.left)}, dy: ${pt(DONE_BOX.y + DONE_BOX.size / 2 - 4)},
       box(width: ${pt(TEXT_WIDTH_PT)}, [doc #M.id #h(1fr) Page #n of #total]))
@@ -101,11 +103,35 @@ export function preamble(meta: DocMeta): string {
   },
 )
 
-#set text(font: serif, size: body-size, fill: ink, lang: "en", hyphenate: true)
+#set text(font: serif-font, size: body-size, fill: ink, lang: "en", hyphenate: true)
 #set par(justify: false, leading: 0.62em, spacing: 0.95em)
 
+// Maths: New Computer Modern Math (Book weight, for e-ink), a touch larger
+// than the text so its small x-height matches Literata's.
+#show math.equation: set text(font: "New Computer Modern Math", size: 1.08em)
+
+// A display formula is laid out at its natural width when it fits the column.
+// A wider one is shrunk to fit, down to 75%. Wider still, it is set as
+// display-style inline maths, which breaks after relations and operators, and
+// shrunk only as far as its widest unbreakable part needs; clipped as a last
+// resort so nothing reaches the note margin. A formula that did not fit is
+// marked (mathfit-N) so the host can warn.
+#let mathfit(n, body) = metadata((s: "mathfit-" + str(n))) + body + metadata((e: "mathfit-" + str(n)))
+#let mathblock(n, eq) = block(width: 100%, above: 0.95em, below: 0.95em, layout(region => {
+  let shown = math.equation(block: true, eq.body)
+  let natural = measure(shown).width
+  if natural <= region.width { return shown }
+  let k = region.width / natural
+  if k >= 0.75 { return mathfit(n, align(center, scale(k * 100%, reflow: true, shown))) }
+  let parts = if eq.body.has("children") { eq.body.children } else { (eq.body,) }
+  let widest = calc.max(1pt, ..parts.map(p => measure(math.equation(block: false, math.display(p))).width))
+  let j = calc.min(1, region.width / widest)
+  let broken = block(width: region.width / j, align(center, par(justify: false, math.equation(block: false, math.display(eq.body)))))
+  mathfit(n, block(width: 100%, clip: true, scale(j * 100%, reflow: true, origin: top + left, broken)))
+}))
+
 #set heading(numbering: none, bookmarked: true)
-#show heading: set text(font: serif, weight: "bold", fill: ink)
+#show heading: set text(font: serif-font, weight: "bold", fill: ink)
 #show heading: it => {
   let (size, above, below, style) = if it.level == 1 { (1.3, 1.3em, 0.6em, "normal") }
     else if it.level == 2 { (1.12, 1.1em, 0.5em, "normal") }
@@ -116,7 +142,7 @@ export function preamble(meta: DocMeta): string {
 
 // No syntax colours: they dither to grey. Ligatures off so "->" stays two characters.
 #set raw(theme: none)
-#show raw: set text(font: mono, fill: ink, ligatures: false, features: (calt: 0))
+#show raw: set text(font: mono-font, fill: ink, ligatures: false, features: (calt: 0))
 #show raw.where(block: false): it => highlight(
   fill: faint, extent: 0.4pt, top-edge: "ascender", bottom-edge: "descender",
   text(size: 0.86em / 0.8, it))
@@ -147,7 +173,7 @@ export function preamble(meta: DocMeta): string {
 #let codeblock(lang, body, first: true, last: true) = block(width: 100%, breakable: true,
   above: if first { auto } else { 0pt }, below: if last { auto } else { 0pt }, {
   if lang != none and first {
-    block(below: 2pt, width: 100%, align(right, text(font: mono, size: 6.5pt, lang)))
+    block(below: 2pt, width: 100%, align(right, text(font: mono-font, size: 6.5pt, lang)))
   }
   block(width: 100%, fill: faint, stroke: (left: 1.6pt + ink),
     inset: (x: 7pt, top: if first { 6pt } else { 0pt }, bottom: if last { 6pt } else { code-size * 0.62 }),
@@ -213,7 +239,7 @@ export function preamble(meta: DocMeta): string {
 #let title-block() = {
   if M.title-block != none { metadata((s: M.title-block, clip: true)) }
   block(below: 1.1em, {
-    text(size: body-size * 1.7, weight: "bold", font: serif, M.shown-title)
+    text(size: body-size * 1.7, weight: "bold", font: serif-font, M.shown-title)
     if M.source != none {
       v(-0.35em)
       text(size: meta-size + 1.5pt, style: "italic", M.source)

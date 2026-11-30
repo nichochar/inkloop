@@ -48,6 +48,8 @@ export const LayoutField = z.object({
   block_id: z.string().optional(),
   /** For checkboxes: whether the source had it pre-checked (`- [x]`). */
   prechecked: z.boolean().optional(),
+  /** For answer boxes: the author said maths is expected (`answer math` in the info string). */
+  math: z.boolean().optional(),
 });
 export type LayoutField = z.infer<typeof LayoutField>;
 

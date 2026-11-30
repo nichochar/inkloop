@@ -13,7 +13,9 @@ import type {
   RootContent,
   Table,
 } from "mdast";
+import type { InlineMath, Math } from "mdast-util-math";
 import { imageInfo } from "./images.ts";
+import { MAX_DOCUMENT_FORMULAS, MAX_DOCUMENT_MATH_CHARS, texToTypst } from "./math.ts";
 import { BODY_SIZE_PT, TEXT_WIDTH_PT } from "./template.ts";
 import { breakLongWords, seq, smartQuotes, str } from "./typst.ts";
 
@@ -31,6 +33,8 @@ export interface EmittedField {
   label: string;
   block_id: string;
   prechecked?: boolean;
+  /** Answer boxes: the info string says maths is expected (`answer math`). */
+  math?: boolean;
 }
 
 /** One top-level Typst expression of the body, in order. */
@@ -56,6 +60,8 @@ export interface Emitted {
   warnings: string[];
   /** Region id of the printed title when it stands for a source heading. */
   titleBlockId?: string;
+  /** Source line of each formula, by formula number (the N of its `mN` marker and `mathfit-N` region). */
+  formulaLines: (number | undefined)[];
 }
 
 export interface EmitOptions {
@@ -67,6 +73,10 @@ export interface EmitOptions {
   noImages?: boolean;
   /** Record source line ranges (false when lines would not match the submitted source). */
   sourceLines?: boolean;
+  /** Formulas (by number) to print as LaTeX source, with the reason: Typst rejected them. */
+  mathSource?: ReadonlyMap<number, string>;
+  /** Print every formula as LaTeX source (retry after a compile error that could not be traced to one). */
+  noMath?: boolean;
 }
 
 // Deeper nesting than this adds nothing on paper and risks exhausting the
@@ -90,12 +100,16 @@ const PARA_PIECE = 3000;
 /** Beyond this a table cannot be read on the page; it is printed as text instead. */
 const MAX_TABLE_COLUMNS = 24;
 /** Layout cost relative to prose of the same code length: grids are costly per cell, raw text per line. */
-const WEIGHT: Partial<Record<RootContent["type"], number>> = { table: 6, code: 3 };
+const WEIGHT: Partial<Record<RootContent["type"], number>> = { table: 6, code: 3, math: 3 };
 const MAX_ANSWER_LINES = 20;
 const SHORT_URL = 60;
 // Long lists are emitted in runs of this many items (same block id), so a
 // compilation chunk never has to hold a 5000-item list at once.
 const LIST_RUN = 50;
+/** Formulas named one by one in warnings; the rest are counted. */
+const MATH_WARNINGS = 8;
+/** Label over a display formula printed as source. */
+const MATH_SOURCE_LABEL = "LaTeX, not typeset";
 
 
 export function emit(root: Root, options: EmitOptions = {}): Emitted {
@@ -127,6 +141,9 @@ class Emitter {
   #nextImage = 1;
   #imagePixels = 0;
   #footnoteCount = 0;
+  #mathChars = 0;
+  readonly formulaLines: (number | undefined)[] = [];
+  readonly mathFailures: string[] = [];
   #block = "";
   /** Longest unbroken run of characters; much shorter inside table cells, whose columns are narrow. */
   #wrapAt = 30;
@@ -164,6 +181,11 @@ class Emitter {
         });
       });
     }
+    const failures = this.mathFailures;
+    for (const f of failures.slice(0, MATH_WARNINGS)) this.warnings.add(f);
+    if (failures.length > MATH_WARNINGS) {
+      this.warnings.add(`${failures.length - MATH_WARNINGS} more formulas could not be typeset and print as LaTeX source`);
+    }
     return {
       statements,
       blocks: this.blocks,
@@ -171,6 +193,7 @@ class Emitter {
       files: this.files,
       warnings: [...this.warnings],
       ...(titleBlockId ? { titleBlockId } : {}),
+      formulaLines: this.formulaLines,
     };
   }
 
@@ -304,6 +327,8 @@ class Emitter {
       case "definition":
       case "footnoteDefinition":
         return "[]";
+      case "math":
+        return this.#formula((node as Math).value, true, node.position?.start.line);
       default:
         // Anything else block-like (math without a parser, unknown extensions) prints as text.
         return `par(${str(breakLongWords(plainText(node)))})`;
@@ -372,7 +397,8 @@ class Emitter {
       const lines = Math.max(1, Math.min(MAX_ANSWER_LINES, m ? Number(m[1]) : 4));
       const label = node.value.trim();
       const id = `ans${this.#nextAnswer++}`;
-      this.fields.push({ id, kind: "answer", label, block_id: this.#block });
+      const math = /(?:^|\s)math(?:\s|$)/i.test(node.meta ?? "");
+      this.fields.push({ id, kind: "answer", label, block_id: this.#block, ...(math ? { math } : {}) });
       return `answer(${str(id)}, ${label ? str(breakLongWords(label)) : "none"}, ${lines})`;
     }
     return seq(this.#codeRuns(node.value, node.lang ?? undefined));
@@ -483,6 +509,8 @@ class Emitter {
         );
         return `footnote(${seq(body.flatMap((b, i) => (i ? [" ", b] : [b])))})`;
       }
+      case "inlineMath":
+        return this.#formula((node as InlineMath).value, false, node.position?.start.line);
       case "html":
         if (/^<br\s*\/?>$/i.test(node.value.trim())) return "linebreak()";
         this.#dropHtml(node.value, node.position?.start.line);
@@ -490,6 +518,34 @@ class Emitter {
       default:
         return str(breakLongWords(plainText(node)));
     }
+  }
+
+  /**
+   * One formula. Its Typst maths goes on a line of its own behind a comment
+   * marker (mN), so a compile error's line number names the formula and the
+   * document can be retried with just that one printed as source. A formula
+   * that does not convert, is over the limits, or was rejected before, prints
+   * as its LaTeX source in code type, with a warning.
+   */
+  #formula(tex: string, display: boolean, line: number | undefined): string {
+    const n = this.formulaLines.length;
+    this.formulaLines.push(line);
+    let reason = this.options.mathSource?.get(n);
+    let typst: string | undefined;
+    if (reason === undefined && !this.options.noMath) {
+      this.#mathChars += tex.length;
+      if (n >= MAX_DOCUMENT_FORMULAS) reason = `over ${MAX_DOCUMENT_FORMULAS} formulas in the document`;
+      else if (this.#mathChars > MAX_DOCUMENT_MATH_CHARS) reason = `over ${MAX_DOCUMENT_MATH_CHARS / 1000}k characters of maths in the document`;
+      else {
+        const converted = texToTypst(tex);
+        if (converted.ok) typst = converted.typst;
+        else reason = converted.reason;
+      }
+    }
+    if (typst !== undefined) return `\n/*m${n}*/${display ? `mathblock(${n}, $${typst}$)` : `$${typst}$`}\n`;
+    if (reason !== undefined) this.mathFailures.push(`could not typeset the formula${line ? ` on line ${line}` : ""} (${reason}); printed its LaTeX source`);
+    if (display) return seq(this.#codeRuns(tex.trim(), MATH_SOURCE_LABEL));
+    return `raw(${str(this.#wrap(`$${tex.trim()}$`))})`;
   }
 
   #link(url: string, children: PhrasingContent[], depth: number): string {
@@ -642,6 +698,10 @@ export function plainText(node: Nodes): string {
     case "image":
     case "imageReference":
       return node.alt ?? "";
+    case "math":
+      return `$$${node.value}$$`;
+    case "inlineMath":
+      return `$${node.value}$`;
     case "html":
     case "definition":
     case "footnoteDefinition":

@@ -34,13 +34,15 @@ export interface Diagnostic {
   line: number | null;
 }
 
-/** Typst rejected the document. `diagnostics` says why. */
+/** Typst rejected the document. `diagnostics` says why; their line numbers are lines of `source`. */
 export class TypstCompileError extends Error {
   readonly diagnostics: Diagnostic[];
+  readonly source: string;
 
-  constructor(diagnostics: Diagnostic[]) {
+  constructor(diagnostics: Diagnostic[], source = "") {
     super(`typst: ${diagnostics.map((d) => (d.line ? `line ${d.line}: ` : "") + d.message).join("; ")}`);
     this.diagnostics = diagnostics;
+    this.source = source;
   }
 }
 
@@ -112,7 +114,7 @@ export class TypstEngine {
         } catch {
           diagnostics = [{ severity: "error", message: raw, hints: [], line: null }];
         }
-        throw new TypstCompileError(diagnostics);
+        throw new TypstCompileError(diagnostics, main);
       }
       const handle = new DataView(this.#bytes(x).buffer).getUint32(0, true);
       return new CompiledDocument(this, handle, this.#generation);

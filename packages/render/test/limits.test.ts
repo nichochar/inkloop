@@ -4,6 +4,7 @@ import { PRESS_REJECT_PREFIX } from "@inkloop/core";
 import { describe, expect, it } from "vitest";
 import { emit, MAX_DOCUMENT_IMAGE_PIXELS, MAX_IMAGE_PIXELS } from "../src/emit.ts";
 import { imageInfo } from "../src/images.ts";
+import { MAX_DOCUMENT_FORMULAS, MAX_DOCUMENT_MATH_CHARS, MAX_FORMULA_CELLS } from "../src/math.ts";
 import { TypstEngine, typeset, type TypesetOutput } from "../src/index.ts";
 import { parseMarkdown } from "../src/sources.ts";
 import { MAX_TEXT_PAGES } from "../src/typeset.ts";
@@ -180,6 +181,12 @@ describe("pathological nesting falls back before any parser sees it", () => {
     });
   }
 
+  it("stays linear on a paragraph of 50,000 lone dollar signs", async () => {
+    const r = await measured("costs $5 ".repeat(50_000));
+    expect(r.out!.warnings).toEqual([]);
+    expect(r.ms).toBeLessThan(10_000);
+  }, 60_000);
+
   it("leaves ordinary deep-ish documents alone", async () => {
     const quote = "> ".repeat(80) + "deep but fine\n";
     const list = Array.from({ length: 60 }, (_, i) => "  ".repeat(i) + "- level").join("\n");
@@ -187,4 +194,65 @@ describe("pathological nesting falls back before any parser sees it", () => {
     const r = await measured(`${quote}\n${list}\n\n${thematic}\n\nEnd.\n`);
     expect(r.out!.warnings).toEqual([]);
   });
+});
+
+describe("maths within time and memory", () => {
+  // A one-line document peaks at about 48 MiB; images are held to 90 MiB of the Worker's 128 MB.
+  const PEAK = 90 * MiB;
+
+  it("prints formulas beyond the per-document count as source", async () => {
+    const md = Array.from({ length: MAX_DOCUMENT_FORMULAS + 500 }, (_, i) => `Step $x_{${i}} = ${i}$.`).join("\n\n");
+    const r = await measured(md);
+    expect(r.error).toBeUndefined();
+    expect(r.out!.warnings).toContain(
+      `could not typeset the formula on line ${2 * MAX_DOCUMENT_FORMULAS + 1} (over ${MAX_DOCUMENT_FORMULAS} formulas in the document); printed its LaTeX source`,
+    );
+    expect(r.out!.warnings.at(-1)).toMatch(/^492 more formulas could not be typeset/);
+    expect(r.peak).toBeLessThan(PEAK);
+    expect(r.ms).toBeLessThan(60_000);
+  }, 120_000);
+
+  it("prints an enormous matrix as source and lays out the largest allowed one", async () => {
+    const matrix = (n: number) => `$$\n\\begin{pmatrix} ${Array.from({ length: n }, () => Array.from({ length: n }, () => "\\frac{a}{b}").join(" & ")).join(" \\\\ ")} \\end{pmatrix}\n$$`;
+    const big = await measured(matrix(100));
+    expect(big.out!.warnings[0]).toMatch(/formula on line 1 \(longer than 2000 characters\)/);
+    const most = await measured(matrix(11));
+    expect(most.out!.warnings.filter((w) => w.startsWith("could not"))).toEqual([]);
+    expect(most.ms).toBeLessThan(5_000);
+    const cells = await measured(`$$\n\\begin{matrix} ${"a & ".repeat(MAX_FORMULA_CELLS + 1)} a \\end{matrix}\n$$`);
+    expect(cells.out!.warnings[0]).toMatch(/more than 400 matrix cells/);
+  }, 60_000);
+
+  it("bounds deeply nested fractions, roots and scripts", async () => {
+    const deep = [
+      "\\frac{".repeat(12) + "x" + "}{y}".repeat(12),
+      "\\sqrt{".repeat(12) + "x" + "}".repeat(12),
+      "x^{".repeat(12) + "y" + "}".repeat(12),
+      "\\hat".repeat(13) + " x",
+      "\\frac".repeat(500) + " x".repeat(501),
+      "{".repeat(5000) + "x" + "}".repeat(5000),
+      "\\left(".repeat(300) + "x" + "\\right)".repeat(300),
+    ];
+    const md = deep.map((d) => `$$\n${d}\n$$\n\nAnd inline $${d}$.`).join("\n\n");
+    const r = await measured(md);
+    expect(r.error).toBeUndefined();
+    expect(r.out!.warnings.filter((w) => w.startsWith("typesetting failed"))).toEqual([]);
+    expect(r.ms).toBeLessThan(10_000);
+    expect(r.peak).toBeLessThan(PEAK);
+  }, 60_000);
+
+  it("keeps 200 KB of dense display maths within the memory of prose", async () => {
+    const formula = "\\sum_{k=0}^{n} \\binom{n}{k} \\frac{x^{k} y^{n-k}}{\\sqrt{1 + k^2}} = \\int_0^1 \\left( \\frac{a_k}{b_k} \\right)^2 dx";
+    const md = Array.from({ length: Math.ceil(MAX_DOCUMENT_MATH_CHARS / formula.length) + 50 }, (_, i) => `## ${i}\n\n$$\n${formula}\n$$`).join("\n\n");
+    const r = await measured(md);
+    expect(r.error?.message ?? "").not.toMatch(/trapped/);
+    if (r.out) {
+      expect(r.out.warnings.some((w) => w.includes("characters of maths in the document"))).toBe(true);
+      expect(r.out.warnings.filter((w) => w.startsWith("typesetting failed"))).toEqual([]);
+    } else {
+      expect(r.error!.message).toMatch(new RegExp(`^${PRESS_REJECT_PREFIX}document lays out to more than`));
+    }
+    expect(r.peak).toBeLessThan(PEAK);
+    console.log(`200 KB of maths: ${r.out?.layout.pages ?? "rejected"} pages in ${r.ms.toFixed(0)} ms, peak ${(r.peak / MiB).toFixed(0)} MiB`);
+  }, 300_000);
 });

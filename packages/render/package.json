@@ -18,9 +18,12 @@
     "hast-util-from-html": "^2.1.0",
     "hast-util-to-mdast": "^10.1.4",
     "linkedom": "^0.18.15",
+    "mdast-util-math": "3.0.0",
+    "micromark-extension-math": "3.1.0",
     "pdf-lib": "^1.17.1",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
+    "tex2typst": "0.6.2",
     "unified": "^11.0.5"
   },
   "devDependencies": {
