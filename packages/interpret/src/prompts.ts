@@ -66,19 +66,37 @@ export function structureUserText(args: {
   ].join("\n");
 }
 
+/**
+ * How to read handwritten maths. A wrong formula that looks right is worse
+ * than none, so the rules ask for the formula as written and for null over a
+ * plausible guess, as for words.
+ */
+const MATH_RULES = `Mathematics: when the writing is a formula or contains one (fractions, powers, roots, Greek letters, sums, integrals, matrices, equations), also return latex: the whole reading again, with each formula in LaTeX between $ signs and any words as plain text, for example "$\\sin^2\\theta + \\cos^2\\theta = 1$" or "so $x = \\frac{1}{2}$ here". Put each line of a derivation on its own line. In text, give the plain reading as usual, writing the maths with ordinary characters (x^2, sqrt(2), θ, ≤). Write the formula the writer wrote, not the correct one: keep their mistakes, and do not simplify, finish a step, balance an equation or add a missing bracket or exponent. Write \\text{[?]} for a symbol you cannot read. If the formula as a whole cannot be read, return null for latex rather than a formula that merely looks right. When there is no mathematics, return null for latex.`;
+
 export const TRANSCRIBE_SYSTEM = `You read handwriting. ${PAGE_CONVENTIONS} The image is a close-up of one handwritten note from such a page. Transcribe the coloured handwriting; ignore the printed text.
 
 Write exactly what is written. Keep the writer's spelling, abbreviations, capitals, punctuation and symbols (write arrows as →), and keep code identifiers, file names and numbers exactly as written, for example snake_case, camelCase, getUser(), v2.1. Do not correct spelling, expand abbreviations, finish partial words, or swap an unusual word for a more likely one: a faithful reading of an odd word is worth more than a plausible guess. Start a new line where the writer did. Leave out words the writer crossed out.
 
-If a single word cannot be read, write [?] in its place. If none of the writing can be read, return null for text. When a word could reasonably be read two ways, give the full text with the other reading as an alternative (at most two alternatives); otherwise leave alternatives empty.`;
+If a single word cannot be read, write [?] in its place. If none of the writing can be read, return null for text. When a word could reasonably be read two ways, give the full text with the other reading as an alternative (at most two alternatives); otherwise leave alternatives empty.
+
+${MATH_RULES}`;
 
 export const TRANSCRIBE_USER = "Transcribe the handwriting in this image.";
 
+/** For an answer box whose author said maths is expected (`answer math`). */
+export const TRANSCRIBE_USER_MATH =
+  "Transcribe the handwriting in this image. It answers a question that asks for mathematics, so it probably contains formulas; still write only what is there.";
+
 export const TIEBREAK_SYSTEM = `You settle disagreements between two readings of the same handwriting. ${PAGE_CONVENTIONS} The image is a close-up of one handwritten note; the printed text is not part of the note.
 
-Look at the writing itself and give the correct reading. It may be one of the readings you are shown, a reading of your own when both are wrong, or null when the writing cannot be read. Follow the writing literally: keep the writer's spelling, abbreviations, symbols and code identifiers as written, and do not correct or complete words. Write [?] for a single word you cannot read.`;
+Look at the writing itself and give the correct reading. It may be one of the readings you are shown, a reading of your own when both are wrong, or null when the writing cannot be read. Follow the writing literally: keep the writer's spelling, abbreviations, symbols and code identifiers as written, and do not correct or complete words. Write [?] for a single word you cannot read.
 
-export function tiebreakUserText(readings: (string | null)[]): string {
-  const lines = readings.map((r, i) => `Reading ${String.fromCharCode(65 + i)}: ${r === null ? "(unreadable)" : JSON.stringify(r)}`);
+${MATH_RULES}`;
+
+export function tiebreakUserText(readings: { text: string | null; latex?: string | null }[]): string {
+  const lines = readings.map((r, i) => {
+    const text = r.text === null ? "(unreadable)" : JSON.stringify(r.text);
+    return `Reading ${String.fromCharCode(65 + i)}: ${text}${r.text !== null && r.latex ? `, as LaTeX: ${JSON.stringify(r.latex)}` : ""}`;
+  });
   return ["The readings disagree:", ...lines, "", "What does the handwriting say?"].join("\n");
 }

@@ -1,4 +1,4 @@
-import { DOCUMENT_CONTRACT, Kind, Profile, REVIEW_RULES, sha256Hex, ItemStatus, keys, type Review } from "@inkloop/core";
+import { DOCUMENT_CONTRACT, Kind, Profile, REVIEW_RULES, sha256Hex, ItemStatus, keys, type Review, type Transcription } from "@inkloop/core";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Hub } from "../context.ts";
@@ -76,16 +76,22 @@ export function selectCrops(review: Review, which: "none" | "uncertain" | "all")
   return [...out].filter((c) => review.artifacts.crops.includes(c));
 }
 
+/** A reading in a crop label: the text, its LaTeX when it has maths, and the confidence. */
+function readAs(t: Transcription): string {
+  if (t.text === null) return `illegible (${t.confidence})`;
+  return `${JSON.stringify(t.text)}${t.latex ? `, as LaTeX ${JSON.stringify(t.latex)}` : ""} (${t.confidence})`;
+}
+
 /** One line saying what a crop shows, so the model can match image to entry. */
-function cropLabel(review: Review, crop: string): string {
+export function cropLabel(review: Review, crop: string): string {
   const a = review.annotations.find((x) => x.crop === crop);
   if (a) {
-    const note = a.note ? `; note read as ${a.note.text === null ? "illegible" : JSON.stringify(a.note.text)} (${a.note.confidence})` : "";
+    const note = a.note ? `; note read as ${readAs(a.note)}` : "";
     return `Crop ${crop}: annotation ${a.id}, ${a.kind}, intent ${a.intent} (${a.confidence})${note}`;
   }
   const f = review.fields.find((x) => x.crop === crop);
   if (f) {
-    const ans = f.answer ? `; answer read as ${f.answer.text === null ? "illegible" : JSON.stringify(f.answer.text)} (${f.answer.confidence})` : "";
+    const ans = f.answer ? `; answer read as ${readAs(f.answer)}` : "";
     return `Crop ${crop}: field ${f.field_id} "${f.label}"${f.state ? `, ${f.state}` : ""}${ans}`;
   }
   const u = review.unclassified.find((x) => x.crop === crop);

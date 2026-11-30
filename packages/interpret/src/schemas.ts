@@ -62,9 +62,13 @@ export type ProposedAnnotation = StructureResponse["annotations"][number];
 export const TRANSCRIBE_JSON_SCHEMA: JsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["text", "alternatives"],
+  required: ["text", "latex", "alternatives"],
   properties: {
     text: { ...nullableString, description: "Exactly what is written, or null when it cannot be read." },
+    latex: {
+      ...nullableString,
+      description: "The same reading with each formula in LaTeX between $ signs, when the writing contains mathematics; otherwise null.",
+    },
     alternatives: {
       type: "array",
       items: { type: "string" },
@@ -75,16 +79,21 @@ export const TRANSCRIBE_JSON_SCHEMA: JsonSchema = {
 
 export const TranscribeResponse = z.object({
   text: z.string().nullable(),
+  latex: z.string().nullable().default(null),
   alternatives: z.array(z.string()),
 });
 
 export const TIEBREAK_JSON_SCHEMA: JsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["text"],
+  required: ["text", "latex"],
   properties: {
     text: { ...nullableString, description: "The correct reading, or null when it cannot be read." },
+    latex: {
+      ...nullableString,
+      description: "The correct reading with each formula in LaTeX between $ signs, when the writing contains mathematics; otherwise null.",
+    },
   },
 };
 
-export const TiebreakResponse = z.object({ text: z.string().nullable() });
+export const TiebreakResponse = z.object({ text: z.string().nullable(), latex: z.string().nullable().default(null) });

@@ -144,6 +144,13 @@ function ambiguousCount(a: Annotation): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
+/** Said once wherever a reading carries LaTeX: a formula that looks right can still be a misreading. */
+const MATH_CAVEAT = "LaTeX is a model's reading of handwritten maths, held to the same confidence as the words; check it against the crop before relying on it.";
+
+function hasLatex(review: Review): boolean {
+  return transcriptions(review).some((t) => t.latex !== undefined && t.text !== null);
+}
+
 /** Every transcription in the review: notes on annotations and written answers. */
 function transcriptions(review: Review): Transcription[] {
   return [...review.annotations.flatMap((a) => (a.note ? [a.note] : [])), ...review.fields.flatMap((f) => (f.answer ? [f.answer] : []))];
@@ -216,7 +223,8 @@ function fieldLine(f: FieldAnswer, st: Style): string {
     if (!f.answer) return `${head}: no answer written`;
     const a = f.answer;
     if (a.text === null) return `${head}: ${missingNote(a)}, see ${st.crop(f.crop ?? "")}`;
-    return `${head}: ${st.quoted(a.text)}${confidenceNote(a.confidence)}, ${st.crop(f.crop ?? "")}`;
+    const latex = a.latex ? `, as LaTeX ${st.quoted(a.latex)}` : "";
+    return `${head}: ${st.quoted(a.text)}${latex}${confidenceNote(a.confidence)}, ${st.crop(f.crop ?? "")}`;
   }
   return `Done box (p${f.page}): ${f.state}`;
 }
@@ -261,6 +269,7 @@ export function renderSummary(review: Review, opts: RenderOptions = {}): string 
   for (const n of opts.notices ?? []) out.push(`Run note: ${flat(n)}.`);
   if (review.generator.mode !== "none") {
     out.push("Note texts are model readings of handwriting; the crop images are the ground truth. Confidence is shown only where it is not high.");
+    if (hasLatex(review)) out.push(MATH_CAVEAT);
   }
   out.push("");
 
@@ -283,6 +292,7 @@ export function renderSummary(review: Review, opts: RenderOptions = {}): string 
       else {
         const alts = t.alternatives.length ? `; also read as ${t.alternatives.map(q).join(", ")}` : "";
         out.push(`   Note: ${q(t.text)}${confidenceNote(t.confidence)}${alts}`);
+        if (t.latex) out.push(`   As LaTeX: ${q(t.latex)}${confidenceNote(t.confidence)}`);
       }
     }
     out.push(`   Crop: ${a.crop}`, "");
@@ -338,6 +348,7 @@ export function renderPrComment(review: Review, opts: { cropUrl?: (name: string)
       if (t.text === null) tail.push(`**Note:** _${missingNote(t)}_`);
       else {
         let s = `**Note:** ${codeSpan(t.text)}`;
+        if (t.latex) s += ` · **As LaTeX:** ${codeSpan(t.latex)}`;
         if (t.confidence !== "high") s += ` _(${t.confidence} confidence)_`;
         if (t.alternatives.length) s += ` _(also read as: ${t.alternatives.map(codeSpan).join(", ")})_`;
         tail.push(s);
@@ -366,7 +377,7 @@ export function renderPrComment(review: Review, opts: { cropUrl?: (name: string)
   const models =
     review.generator.mode === "none" ? "No handwriting model configured." : `${review.generator.models.join(", ")}. ${readingSentence(review)}`;
   out.push(
-    `<sub>Doc ${defang(d.doc_id)} · ${models} Notes are model readings of handwriting; the crops are the ground truth. Confidence is shown where it is not high.</sub>`,
+    `<sub>Doc ${defang(d.doc_id)} · ${models} Notes are model readings of handwriting; the crops are the ground truth. Confidence is shown where it is not high.${hasLatex(review) ? ` ${MATH_CAVEAT}` : ""}</sub>`,
   );
   return out.join("\n") + "\n";
 }
@@ -395,6 +406,7 @@ export function renderNotes(review: Review, opts: RenderOptions = {}): string {
     ? ""
     : ` from ${date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}`;
   out.push(`Highlights and notes${when}.`, "");
+  if (hasLatex(review)) out.push(`_${MATH_CAVEAT}_`, "");
 
   const pages = [...new Set([...review.annotations.map((a) => a.target.page), ...review.unclassified.map((u) => u.page)])].sort(
     (a, b) => a - b,
@@ -414,7 +426,10 @@ export function renderNotes(review: Review, opts: RenderOptions = {}): string {
       if (marked) out.push(`> ${notesText(marked.text)}${marked.caveat}`, "");
       if (note) {
         if (note.text === null) out.push("_(handwritten note, not legible; see the annotated PDF)_", "");
-        else out.push(`${notesText(note.text)}${note.confidence === "low" ? " _(uncertain reading)_" : ""}`, "");
+        else {
+          out.push(`${notesText(note.text)}${note.confidence === "low" ? " _(uncertain reading)_" : ""}`, "");
+          if (note.latex) out.push(`LaTeX: ${codeSpan(note.latex)}${confidenceNote(note.confidence)}`, "");
+        }
       }
     }
     if (silent) {
@@ -436,7 +451,7 @@ export function renderNotes(review: Review, opts: RenderOptions = {}): string {
           ? "_(no answer)_"
           : a.text === null
             ? "_(not legible; see the annotated PDF)_"
-            : `${notesText(a.text)}${a.confidence === "low" ? " _(uncertain reading)_" : ""}`;
+            : `${notesText(a.text)}${a.latex ? ` (LaTeX: ${codeSpan(a.latex)})` : ""}${a.confidence === "low" ? " _(uncertain reading)_" : a.latex ? confidenceNote(a.confidence) : ""}`;
         out.push(`- **${label}** ${text}`);
       }
     }

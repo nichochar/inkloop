@@ -8,6 +8,8 @@ export interface FieldPlan {
   crop?: CropRequest;
   /** True for answer boxes with ink, which need reading. */
   transcribe: boolean;
+  /** The answer box expects maths (`answer math`). */
+  math?: boolean;
 }
 
 const FIELD_PAD_PX = 12;
@@ -40,7 +42,7 @@ export function planFields(layout: LayoutMap, regions: InkRegions): FieldPlan[] 
       crop = { name: fieldCropName(f.id), page: f.page, rect_px: cropRect(rectPtToPx(f.rect_pt), FIELD_PAD_PX, bounds) };
       field.crop = crop.name;
     }
-    plans.push({ field, crop, transcribe: f.kind === "answer" && state !== "empty" });
+    plans.push({ field, crop, transcribe: f.kind === "answer" && state !== "empty", ...(f.math ? { math: true } : {}) });
   }
   return plans;
 }

@@ -20,6 +20,13 @@ export const Provenance = z.string();
 export const Transcription = z.object({
   /** null when the handwriting could not be read. Never a guess. */
   text: z.string().nullable(),
+  /**
+   * The same reading with its mathematics as LaTeX between `$` delimiters
+   * (`$\sin^2\theta + \cos^2\theta = 1$`, or words with `$x^2$` inside), present
+   * only when the writing is or contains a formula. `text` stays the plain
+   * reading. `confidence` covers both: the models must agree on the LaTeX too.
+   */
+  latex: z.string().optional(),
   confidence: Confidence,
   source: Provenance,
   /** Other readings that were proposed (by another model, or as alternatives). */

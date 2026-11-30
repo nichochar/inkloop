@@ -15,7 +15,7 @@ import { attachToNotes, freeNote, isWriting, joinLeftover, largeEnough } from ".
 import { type ProviderResolver, defaultResolver } from "./providers/index.ts";
 import { renderNotes, renderSummary } from "./render.ts";
 import { type Grouped, type PageStructure, geometryStructure, structurePage } from "./structure.ts";
-import { type ModelRef, NOT_TRANSCRIBED, transcribeImage } from "./transcribe.ts";
+import { type ModelRef, NOT_TRANSCRIBED, type TranscribeHint, transcribeImage } from "./transcribe.ts";
 import { cropRect, limiter, pageBoundsPx, unionPt, unionPx } from "./util.ts";
 
 export const INTERPRET_VERSION = "interpret/1";
@@ -123,10 +123,10 @@ export function createBuildReview(opts: BuildOptions = {}): BuildReview {
       }),
     );
 
-    const transcribe = async (cropName: string) => {
+    const transcribe = async (cropName: string, hint: TranscribeHint = {}) => {
       if (models.mode === "none") return NOT_TRANSCRIBED;
       const png = await input.loadCrop(cropName);
-      return transcribeImage(png, models, run, notice);
+      return transcribeImage(png, models, run, notice, hint);
     };
     const crops: CropRequest[] = [];
 
@@ -199,7 +199,7 @@ export function createBuildReview(opts: BuildOptions = {}): BuildReview {
     // 4. Transcription.
     const [notes, answers] = await Promise.all([
       Promise.all(named.map((n) => readNotes.get(n.group) ?? (n.noteCrop ? transcribe(n.noteCrop) : Promise.resolve(undefined)))),
-      Promise.all(fieldPlans.map((p) => (p.transcribe && p.crop ? transcribe(p.crop.name) : Promise.resolve(undefined)))),
+      Promise.all(fieldPlans.map((p) => (p.transcribe && p.crop ? transcribe(p.crop.name, p.math ? { math: true } : {}) : Promise.resolve(undefined)))),
     ]);
 
     // 5. Assemble.

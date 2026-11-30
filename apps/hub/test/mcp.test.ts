@@ -2,7 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { DOCUMENT_CONTRACT, MAX_SOURCE_BYTES, REVIEW_RULES, Review, type BuildReview } from "@inkloop/core";
 import { auth, Client, StreamableHTTPClientTransport, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import { beforeEach, describe, expect, it } from "vitest";
-import { INSTRUCTIONS, selectCrops } from "../src/mcp/server.ts";
+import { cropLabel, INSTRUCTIONS, selectCrops } from "../src/mcp/server.ts";
 import { fakeBuildReview, mark } from "./support/fakes.ts";
 import { ADMIN, BASE, item, submitMd, type World } from "./support/harness.ts";
 import { connect, getPage, Jar, MCP, mcpRaw, OWNER_PASSWORD, oauthWorld, postForm, REDIRECT } from "./support/oauth.ts";
@@ -230,6 +230,17 @@ describe("MCP server", () => {
     expect(selectCrops(rev, "uncertain")).toEqual(["a2.png", "a3.png", "f1.png", "u1.png"]);
     expect(selectCrops(rev, "all")).toHaveLength(7);
     expect(selectCrops(rev, "none")).toEqual([]);
+  });
+
+  it("labels a crop with the LaTeX of a reading that has maths", () => {
+    const note = { text: "x^2 + 1", latex: "$x^2 + 1$", confidence: "medium" as const, source: "models:tiebreak", alternatives: [] };
+    const rev = {
+      annotations: [{ id: "a1", kind: "margin_note", intent: "comment", confidence: "high", crop: "a1.png", note }],
+      fields: [{ field_id: "ans1", kind: "answer", label: "Q1", page: 1, answer: { ...note, confidence: "high" }, crop: "f.png" }],
+      unclassified: [],
+    } as unknown as Review;
+    expect(cropLabel(rev, "a1.png")).toBe('Crop a1.png: annotation a1, margin_note, intent comment (high); note read as "x^2 + 1", as LaTeX "$x^2 + 1$" (medium)');
+    expect(cropLabel(rev, "f.png")).toBe('Crop f.png: field ans1 "Q1"; answer read as "x^2 + 1", as LaTeX "$x^2 + 1$" (high)');
   });
 
   it("errors are tool results; scopes and visibility follow the token", async () => {
