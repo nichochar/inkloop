@@ -73,7 +73,9 @@ export interface ApprovalView {
 
 function redirectLabel(uri: string): string {
   const u = new URL(uri);
-  return u.protocol === "https:" || u.protocol === "http:" ? u.host : uri;
+  // An https return address is shown with its path: the code goes to that exact page, not just that site.
+  if (u.protocol === "https:") return u.host + u.pathname;
+  return u.protocol === "http:" ? u.host : uri;
 }
 
 export function approvalPage(v: ApprovalView): string {
@@ -95,7 +97,7 @@ export function approvalPage(v: ApprovalView): string {
 <label for="password">Owner password</label>
 <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
 <p class="muted">This browser will be remembered for 30 days.</p>`
-    : `<p class="muted">You are signed in as the owner in this browser.</p>`;
+    : `<p class="muted">You are signed in as the owner in this browser, and have approved this app before.</p>`;
   const body = `<h1>Allow ${esc(v.clientName)} to use inkloop?</h1>
 ${v.error ? `<p class="error" role="alert">${esc(v.error)}</p>` : ""}
 <dl>

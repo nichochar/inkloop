@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_UNAPPROVED_CLIENTS } from "../src/oauth/clients.ts";
 import { hashToken } from "../src/lib/crypto.ts";
 import { PASSWORD_LIMITS } from "../src/oauth/endpoints.ts";
 import { redirectUriMatches, redirectUriProblem } from "../src/oauth/clients.ts";
@@ -182,15 +183,50 @@ describe("authorize, approve, exchange, refresh", () => {
     expect(t2.access_token).not.toBe(t.access_token);
     expect((await mcpRaw(w, t2.access_token, "initialize", {})).status).not.toBe(401);
 
-    // The next approval in this browser needs no password: one click.
-    const second = await registerClient(w, { client_name: "Codex" });
+    // The same app again in this browser needs no password: one click.
     const { challenge: c2 } = await pkce();
-    const page2 = await getPage(w, { client_id: second.client_id, code_challenge: c2 }, page.jar);
+    const page2 = await getPage(w, { client_id, code_challenge: c2 }, page.jar);
     expect(page2.html).not.toContain('type="password"');
     expect(page2.html).toContain("signed in as the owner");
     const res2 = await postForm(w, { ...page2.fields, decision: "approve" }, page.jar);
     expect(res2.status).toBe(302);
     expect(new URL(res2.headers.get("location")!).searchParams.get("code")).toMatch(/^ilc_/);
+
+    // An app never approved before needs the password even in a remembered browser,
+    // so a tricked click on Approve gives a self-registered app nothing.
+    const fresh = await registerClient(w, { client_name: "Codex" });
+    const { challenge: c3 } = await pkce();
+    const page3 = await getPage(w, { client_id: fresh.client_id, code_challenge: c3 }, page.jar);
+    expect(page3.html).toContain('type="password"');
+    const noPw = await postForm(w, { ...page3.fields, decision: "approve" }, page.jar);
+    expect(noPw.status).toBe(401);
+    expect(noPw.headers.get("location")).toBeNull();
+    const withPw = await postForm(w, { ...page3.fields, decision: "approve", password: OWNER_PASSWORD }, page.jar);
+    expect(withPw.status).toBe(302);
+  });
+
+  it("refuses an access token whose grant was revoked, even if the token row was missed", async () => {
+    const w = oauthWorld();
+    const t = await connect(w);
+    expect((await mcpRaw(w, t.access_token, "initialize", {})).status).not.toBe(401);
+    await w.env.DB.prepare(`UPDATE oauth_grants SET revoked_at = ?1 WHERE client_id = ?2`).bind(w.clock.t, t.client_id).run();
+    expect((await mcpRaw(w, t.access_token, "initialize", {})).status).toBe(401);
+  });
+
+  it("stops storing unapproved apps once too many are waiting", async () => {
+    const w = oauthWorld();
+    const now = w.clock.t;
+    for (let i = 0; i < MAX_UNAPPROVED_CLIENTS; i += 50) {
+      await w.env.DB.batch(
+        Array.from({ length: 50 }, (_, j) =>
+          w.env.DB.prepare(`INSERT INTO oauth_clients (client_id, kind, client_name, redirect_uris, created_at) VALUES (?1, 'dcr', 'x', '[]', ?2)`).bind(`filler-${i + j}`, now),
+        ),
+      );
+    }
+    const res = await w.fetch("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "one more", redirect_uris: [REDIRECT] }) });
+    expect(res.status).toBe(503);
+    // Tests in this file share a database.
+    await w.env.DB.prepare(`DELETE FROM oauth_clients WHERE client_id LIKE 'filler-%'`).run();
   });
 
   it("detects refresh token reuse and revokes the whole grant", async () => {

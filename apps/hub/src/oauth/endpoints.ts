@@ -40,7 +40,8 @@ const MAX_STATE = 1024;
 /** Password attempts on the approval page: per IP, and for the whole hub. */
 export const PASSWORD_LIMITS = {
   perIp: { limit: 5, windowMs: 15 * 60_000 },
-  global: { limit: 20, windowMs: 60 * 60_000 },
+  // High enough that a stranger cannot lock the owner out; far too low to guess a 12-character password.
+  global: { limit: 200, windowMs: 24 * 60 * 60_000 },
 } as const;
 const TOKEN_REQUESTS_PER_IP_PER_MINUTE = 60;
 const REGISTRATIONS_PER_IP_PER_HOUR = 20;
@@ -195,12 +196,12 @@ function readAuthParams(params: URLSearchParams): Partial<Record<AuthParam, stri
  * the client or redirect URI are shown here and never redirected (no open
  * redirects); everything after that goes back to the client.
  */
-async function validateAuthRequest(hub: Hub, params: URLSearchParams): Promise<AuthRequest> {
+async function validateAuthRequest(hub: Hub, params: URLSearchParams, ip: string): Promise<AuthRequest> {
   const raw = readAuthParams(params);
   if (!raw.client_id) throw new PageError(400, "Invalid request", "The app did not say who it is (client_id is missing).");
   let client: OAuthClient;
   try {
-    client = await getClient(hub, raw.client_id, true);
+    client = await getClient(hub, raw.client_id, true, ip);
   } catch (e) {
     if (e instanceof OAuthError) throw new PageError(400, "Unknown app", e.description);
     throw e;
@@ -242,11 +243,20 @@ function authErrorResponse(hub: Hub, e: unknown): Response {
   if (e instanceof PageError) return errorPage(e.status, e.title, e.message);
   if (e instanceof RedirectError) return redirectTo(hub, e.redirectUri, { error: e.error, error_description: e.message, state: e.state });
   if (e instanceof HttpError && e.status === 429) {
-    return errorPage(429, "Too many attempts", `Too many password attempts. Try again in ${e.details.retry_after ?? 60} seconds.`, {
+    return errorPage(429, "Too many attempts", `Too many attempts. Try again in ${e.details.retry_after ?? 60} seconds.`, {
       "retry-after": String(e.details.retry_after ?? 60),
     });
   }
   throw e;
+}
+
+/**
+ * The remembered browser skips the password only for an app the owner has
+ * approved before. A new app always needs it, so a page that tricks a click
+ * onto Approve cannot hand a token to an app it registered itself.
+ */
+async function needsPassword(hub: Hub, req: Request, a: AuthRequest): Promise<boolean> {
+  return a.client.approved_at === null || !(await hasOwnerSession(hub, req));
 }
 
 async function renderApproval(hub: Hub, req: Request, a: AuthRequest, status: number, error?: string): Promise<Response> {
@@ -263,7 +273,7 @@ async function renderApproval(hub: Hub, req: Request, a: AuthRequest, status: nu
     scopes: a.scope.split(" "),
     audience: a.resource === mcpResource(hub) ? "mcp" : "api",
     fields,
-    needPassword: !(await hasOwnerSession(hub, req)),
+    needPassword: await needsPassword(hub, req, a),
     ...(error ? { error } : {}),
   });
   const headers = new Headers(PAGE_HEADERS);
@@ -275,7 +285,7 @@ export async function authorizeGet(req: Request, hub: Hub): Promise<Response> {
   const problem = ownerPasswordProblem(hub);
   if (problem) return errorPage(503, "Approvals are switched off", problem);
   try {
-    const a = await validateAuthRequest(hub, new URL(req.url).searchParams);
+    const a = await validateAuthRequest(hub, new URL(req.url).searchParams, clientIp(req));
     return await renderApproval(hub, req, a, 200);
   } catch (e) {
     return authErrorResponse(hub, e);
@@ -299,7 +309,7 @@ export async function authorizePost(req: Request, hub: Hub): Promise<Response> {
     } catch {
       throw new PageError(413, "Invalid request", "The form is too large.");
     }
-    const a = await validateAuthRequest(hub, form);
+    const a = await validateAuthRequest(hub, form, clientIp(req));
     if (!(await csrfValid(hub, req, fingerprint(a), form.get("csrf")))) {
       throw new PageError(403, "Approval expired", "This approval form expired or did not come from this page. Go back to the app and start the sign-in again.");
     }
@@ -308,7 +318,7 @@ export async function authorizePost(req: Request, hub: Hub): Promise<Response> {
     if (decision !== "approve") throw new PageError(400, "Invalid request", "Choose Approve or Deny.");
 
     const extra: Record<string, string> = {};
-    if (!(await hasOwnerSession(hub, req))) {
+    if (await needsPassword(hub, req, a)) {
       const password = form.get("password") ?? "";
       if (!password) return await renderApproval(hub, req, a, 401, "Enter the owner password.");
       await hit(hub, `owner-pw:${clientIp(req)}`, PASSWORD_LIMITS.perIp.limit, PASSWORD_LIMITS.perIp.windowMs);

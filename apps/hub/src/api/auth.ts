@@ -69,8 +69,10 @@ export async function resolvePrincipal(
   }
   if (!presented.startsWith(TOKEN_PREFIX)) return null;
   const row = await env.DB.prepare(
-    `SELECT id, name, scopes, last_used_at, sees_all, resource, grant_id FROM tokens
-      WHERE token_hash = ?1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)`,
+    `SELECT t.id, t.name, t.scopes, t.last_used_at, t.sees_all, t.resource, t.grant_id
+       FROM tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id
+      WHERE t.token_hash = ?1 AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > ?2)
+        AND (t.grant_id IS NULL OR g.revoked_at IS NULL)`,
   )
     .bind(await hashToken(presented), now)
     .first<TokenRow>();

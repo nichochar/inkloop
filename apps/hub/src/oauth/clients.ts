@@ -1,3 +1,4 @@
+import { hit } from "../api/limits.ts";
 import type { Hub } from "../context.ts";
 import { b64url } from "../lib/crypto.ts";
 import { isForbiddenHost } from "../sources/url.ts";
@@ -171,6 +172,7 @@ export async function registerClient(hub: Hub, meta: unknown): Promise<Record<st
   checkGrantShape(m, "invalid_client_metadata");
   const name = cleanName(m.client_name, "Unnamed client");
   const clientUri = cleanUri(m.client_uri);
+  await assertRoomForNewClient(hub);
   const id = newClientId();
   const now = hub.now();
   await hub.env.DB.prepare(
@@ -287,13 +289,28 @@ function checkCimd(clientId: string, m: Record<string, unknown>): { name: string
  * it is unknown or its cache expired and `refresh` is set (the authorize
  * page); the token endpoint uses the cached copy the authorize step made.
  */
-export async function getClient(hub: Hub, clientId: string, refresh: boolean): Promise<OAuthClient> {
+/** Clients nobody has approved yet are stored by unauthenticated requests, so their number is capped. */
+export const MAX_UNAPPROVED_CLIENTS = 500;
+export const CIMD_FETCHES_PER_IP_PER_HOUR = 20;
+
+/** Refuses to store another unapproved client when too many are waiting (they expire after a day). */
+export async function assertRoomForNewClient(hub: Hub): Promise<void> {
+  const row = await hub.env.DB.prepare(`SELECT COUNT(*) AS n FROM oauth_clients WHERE approved_at IS NULL`).first<{ n: number }>();
+  if ((row?.n ?? 0) >= MAX_UNAPPROVED_CLIENTS) {
+    throw new OAuthError(503, "temporarily_unavailable", "too many apps are waiting for approval; try again tomorrow");
+  }
+}
+
+export async function getClient(hub: Hub, clientId: string, refresh: boolean, ip = "unknown"): Promise<OAuthClient> {
   if (!clientId || clientId.length > MAX_URI_LENGTH) throw new OAuthError(400, "invalid_client", "missing or malformed client_id");
   const row = await hub.env.DB.prepare(`SELECT * FROM oauth_clients WHERE client_id = ?1`).bind(clientId).first<ClientRow>();
   const now = hub.now();
   if (row && (row.kind === "dcr" || !refresh || (row.expires_at ?? 0) > now)) return fromRow(row);
   if (!isCimdClientId(clientId)) throw new OAuthError(400, "invalid_client", "unknown client_id; register first (POST /oauth/register) or use a client metadata document URL");
   if (!refresh) throw new OAuthError(401, "invalid_client", "unknown client_id");
+  // Fetching and storing is work an unauthenticated caller triggers: limit it per IP, and cap what waits unapproved.
+  await hit(hub, `oauth-cimd:${ip}`, CIMD_FETCHES_PER_IP_PER_HOUR, 3_600_000);
+  if (!row) await assertRoomForNewClient(hub);
   const { meta, ttl } = await fetchCimd(hub, clientId);
   const { name, redirectUris, clientUri } = checkCimd(clientId, meta);
   await hub.env.DB.prepare(
