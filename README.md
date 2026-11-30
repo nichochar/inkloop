@@ -95,7 +95,8 @@ inkloop review <id> --download ./review
 
 - Markdown, GitHub-flavoured. Keep it under about 10 tablet pages (250 to 300 words each).
 - `- [ ] option` becomes a box you can tick.
-- A fenced block with language `answer` (optionally `lines=6`) becomes a ruled box for a handwritten answer.
+- A fenced block with language `answer` (optionally `lines=6`, and `math` when a formula is expected) becomes a ruled box for a handwritten answer.
+- Maths is LaTeX in `$...$` and `$$...$$`. A formula that cannot be typeset prints as its source; handwritten maths comes back as LaTeX beside the plain reading.
 - Remote images are not fetched. Inline them as `data:` URIs or leave them out.
 
 ## Safety rails

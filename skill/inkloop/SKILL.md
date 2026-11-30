@@ -32,9 +32,10 @@ This is the medium's contract. What makes a good plan or explanation is up to yo
 - **Short.** Aim for under 10 tablet pages (about 250-300 words each, so under ~3000 words). Cut background Nicholas already knows.
 - Markdown with clear `##` headings: he anchors notes to them. Short paragraphs, plain tables, code only where it matters.
 - **No remote images**: they are not fetched. Inline small ones as `data:` URIs or leave them out. Mermaid and other diagram code prints as plain code.
+- **Maths** is LaTeX: `$...$` inline (no space just inside the dollars, so `$5 and $10` stays prose) and `$$...$$` for display. Fractions, roots, sums, integrals, matrices, `cases`, `aligned`, `\text`, `\mathbb` and the usual symbols work; macros (`\newcommand`), colour and `\boxed` do not. A formula that cannot be typeset prints as its LaTeX source.
 - To ask questions, give him something to write in:
   - `- [ ] option` (a GFM task list item) becomes a tickable box. Good for choices and approvals.
-  - An empty fenced code block whose language is `answer` becomes a ruled handwriting box; `answer lines=N` sets its height. Put it right after the question it answers.
+  - An empty fenced code block whose language is `answer` becomes a ruled handwriting box; `answer lines=N` sets its height, and `answer math` says a formula is expected. Put it right after the question it answers.
 - Every page gets a Done box automatically; do not add one.
 - Put the decision you need first. Number questions so his answers are easy to match.
 
@@ -110,6 +111,7 @@ No review yet: report the status and stop. Do not retry, and never force Done (`
 The summary is paste-ready: one entry per annotation with what he marked, the source lines and what his note says. The rules that matter:
 
 - A note's text is a **model's reading of his handwriting**, with a confidence. **The crop image is ground truth.** When confidence is not `high`, or a note reads oddly, look at the crop yourself.
+- Handwritten maths also comes back as `latex` beside `text` (the reading with each formula in `$...$`). Its confidence is the same one: both models had to agree on the formula as well as the words for it to be `high`. A formula that looks right can still be a misreading; check the crop before you build on it.
 - `target.source_lines` are lines in the markdown you sent. `target.quote_verified: false` means the quoted words were not found verbatim: check the crop before editing from it.
 - `fields` hold checkbox states (`marked`, `empty`, `ambiguous`) and handwritten answers.
 - `unclassified` is ink nothing could place. Look at those crops; never drop them silently.

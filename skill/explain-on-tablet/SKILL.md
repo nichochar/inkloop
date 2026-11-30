@@ -38,7 +38,7 @@ Write with the clarity and flow of Martin Kleppmann: classic style, concrete bef
   └────────┘  {title, md}   └───────┘
   ```
 
-- **Maths:** there is no LaTeX. Write formulas with Unicode: sin²θ + cos²θ = 1, x₁ ≤ π/2, √2 ≈ 1.41. Put a multi-line derivation in a code block, one step per line.
+- **Maths:** write LaTeX, `$\sin^2\theta + \cos^2\theta = 1$` inline and `$$...$$` on its own lines for a display formula. A derivation goes in one display block with `\begin{aligned} ... &= ... \\ ... \end{aligned}`, one step per line. Matrices, `cases`, `\frac`, `\sqrt`, sums and integrals all work; `\newcommand`, colour and `\boxed` do not, and a formula that cannot be typeset prints as its LaTeX source. Keep display formulas short: the column is narrow, and a long one is shrunk or broken across lines. Unicode in plain text (sin²θ, √2) still works for a passing mention.
 - **Code:** short excerpts, 15 lines at most each, with the changed lines only.
 - **Key ideas:** a blockquote that starts with a bold label, for example `> **Key idea.** ...`. Use two or three, not ten.
 - Leave the right margin alone; it is where he writes.
@@ -50,7 +50,7 @@ Write with the clarity and flow of Martin Kleppmann: classic style, concrete bef
 Five questions of medium difficulty: answerable only by someone who understood the substance, with no trick questions. Number them Q1 to Q5. Mix the two forms:
 
 - **Multiple choice** (three of the five): one question, three or four options as task-list items, exactly one correct. Wrong options should be mistakes a person would really make.
-- **Written** (two of the five): a question that needs a sentence, a small calculation or a sketch, followed directly by an answer box. Give room to work: `lines=4` for a sentence, `lines=8` for a calculation.
+- **Written** (two of the five): a question that needs a sentence, a small calculation or a sketch, followed directly by an answer box. Give room to work: `lines=4` for a sentence, `lines=8` for a calculation. When the answer is a formula or a derivation, add `math` (`answer lines=8 math`) so the models reading his answer expect a formula. Handwritten maths comes back as LaTeX beside the plain reading either way.
 
 ```markdown
 **Q2. The hub restarts halfway through a delivery. What happens to it?**
@@ -59,9 +59,9 @@ Five questions of medium difficulty: answerable only by someone who understood t
 - [ ] It is retried, and may be delivered twice
 - [ ] It is retried, and is delivered exactly once
 
-**Q4. Work out sin θ for a right triangle with legs 3 and 4, θ opposite the 3.**
+**Q4. Work out $\sin\theta$ for a right triangle with legs 3 and 4, $\theta$ opposite the 3.**
 
-~~~answer lines=8
+~~~answer lines=8 math
 ~~~
 ```
 
@@ -98,5 +98,5 @@ If the review has no quiz answers at all, he read without doing the quiz: answer
 - The lesson would fit in about 8 pages (count the words).
 - No answers, hints or "correct" labels in the document; the key is in the context.
 - Every answer box sits directly under its question.
-- No images, links he must follow, HTML, LaTeX or Mermaid.
+- No images, links he must follow, HTML or Mermaid. Maths is in `$...$` or `$$...$$`, with no macros.
 - Each multiple-choice question has exactly one correct option.
