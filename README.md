@@ -30,10 +30,10 @@ source -> typeset -> tablet -> ink -> Done -> interpret -> sinks
 
 ## Architecture
 
-![inkloop architecture: your AI agent sends a document to Cloudflare, which puts a PDF in a Dropbox folder the Supernote syncs. Your ink comes back the same way, a model reads the handwriting, and the agent gets a review.](docs/media/architecture.svg)
+![inkloop architecture: your AI agent sends a document to two Cloudflare Workers (inkloop-hub and inkloop-press), which put a PDF in a Dropbox folder the Supernote syncs. Your ink comes back the same way, a model reads the handwriting, and the agent gets a review.](docs/media/architecture.svg)
 
 - **Your AI agent** (Claude Code, claude.ai, Codex, or anything with a shell) follows the [inkloop skill](skill/inkloop/SKILL.md): it sends a document over the hub's MCP endpoint (see [Connect an AI client](#connect-an-ai-client)) or with the `inkloop` CLI, then fetches the review later.
-- **Cloudflare** runs two Workers. `inkloop-hub` is the API and holds all state and secrets. `inkloop-press` typesets documents and parses ink, and holds no secrets.
+- **Cloudflare** runs two Workers. `inkloop-hub` serves the MCP endpoint and HTTP API, and holds all state and secrets. `inkloop-press` is Typst compiled to WebAssembly: it typesets documents and parses ink. It is heavy enough to get its own Worker, and it is the only place untrusted files are opened, so it holds no secrets.
 - **Dropbox** carries files to and from the tablet. The hub adds the PDF to a folder the Supernote syncs, and picks up your ink from the same folder.
 - **The Supernote** is where you read and write. Ticking Done sends your ink back. A vision model (Anthropic or Gemini) does OCR on your handwriting, and the agent gets a structured review.
 
