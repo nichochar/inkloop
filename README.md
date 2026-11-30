@@ -5,6 +5,8 @@ Put anything worth reading with a pen onto a Supernote Manta, and get the ink ba
 - **Review**: an agent sends a plan, a PR explanation or a questionnaire. You annotate it by hand. The agent gets a structured review: what you marked, where (source lines), and what your notes say.
 - **Read**: you send an article, an email or a PDF. You get back an annotated PDF plus your highlights and notes as text, filed in Notion or Dropbox.
 
+**Why the Manta?** I like the [Supernote Manta](https://supernote.com/products/supernote-manta) because of Supernote's ethos: it is built to last, repairs and part replacements are encouraged rather than fought, and the ecosystem is open.
+
 Spec: [`docs/spec.md`](docs/spec.md). Setup and deployment: [`docs/setup.md`](docs/setup.md). Research behind the design: [`research-notes/inbox-outbox-research.md`](research-notes/inbox-outbox-research.md).
 
 [![inkloop explainer video (7 minutes)](docs/media/inkloop-explainer-poster.jpg)](docs/media/inkloop-explainer.mp4)
@@ -25,6 +27,24 @@ source -> typeset -> tablet -> ink -> Done -> interpret -> sinks
 4. You annotate. Nothing happens until you tick **Done** on any page (or press Done in the plugin, or run `inkloop done <id>`).
 5. The ink is segmented deterministically, then vision models transcribe and classify it. Every model reading carries a confidence, and crops of your handwriting are kept as ground truth.
 6. **Sinks** deliver the result: a PR comment, a Notion page, a Dropbox folder, a webhook, a GitHub dispatch. Pulling by id always works.
+
+## Architecture
+
+![inkloop architecture: your AI agent sends a document to Cloudflare, which puts a PDF in a Dropbox folder the Supernote syncs. Your ink comes back the same way, a model reads the handwriting, and the agent gets a review.](docs/media/architecture.svg)
+
+- **Your AI agent** (Claude Code, claude.ai, Codex, or anything with a shell) follows the [inkloop skill](skill/inkloop/SKILL.md): it sends a document over the hub's MCP endpoint (see [Connect an AI client](#connect-an-ai-client)) or with the `inkloop` CLI, then fetches the review later.
+- **Cloudflare** runs two Workers. `inkloop-hub` is the API and holds all state and secrets. `inkloop-press` typesets documents and parses ink, and holds no secrets.
+- **Dropbox** carries files to and from the tablet. The hub adds the PDF to a folder the Supernote syncs, and picks up your ink from the same folder.
+- **The Supernote** is where you read and write. Ticking Done sends your ink back. A vision model (Anthropic or Gemini) does OCR on your handwriting, and the agent gets a structured review.
+
+To run your own copy you need:
+
+- A Cloudflare account on Workers Paid ($5/month)
+- A Dropbox app (Scoped access, Full Dropbox), connected with `inkloop dropbox-auth`
+- An Anthropic or Gemini API key
+- A Supernote syncing `Document/Inkloop` with that Dropbox
+
+Email, GitHub and Notion are optional. Step-by-step setup is in [`docs/setup.md`](docs/setup.md).
 
 ## Repo layout
 
