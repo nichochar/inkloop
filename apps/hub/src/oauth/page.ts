@@ -39,7 +39,8 @@ export const PAGE_HEADERS: Record<string, string> = {
   "cache-control": "no-store",
   "x-frame-options": "DENY",
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
-  "referrer-policy": "no-referrer",
+  // "same-origin", not "no-referrer": under no-referrer, browsers send "Origin: null" on the form's own POST.
+  "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
 };
 

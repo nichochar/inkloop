@@ -298,7 +298,11 @@ export async function authorizePost(req: Request, hub: Hub): Promise<Response> {
   // Browsers say where a POST comes from; a form on another site is refused outright.
   const origin = req.headers.get("origin");
   const site = req.headers.get("sec-fetch-site");
-  if ((origin && origin !== "null" && origin !== new URL(issuer(hub)).origin) || origin === "null" || (site && site !== "same-origin" && site !== "none")) {
+  // "Origin: null" is what a browser sends when a referrer policy hides the origin; Sec-Fetch-Site, which a page
+  // cannot forge, then says whether the form was the hub's own.
+  const opaqueOrigin = origin === "null";
+  const foreignOrigin = !!origin && !opaqueOrigin && origin !== new URL(issuer(hub)).origin;
+  if (foreignOrigin || (opaqueOrigin && site !== "same-origin") || (site && site !== "same-origin" && site !== "none")) {
     return errorPage(403, "Request refused", "This approval did not come from the hub's own page.");
   }
   try {

@@ -448,6 +448,16 @@ describe("the approval page refuses", () => {
     expect(r.status).toBe(429);
   });
 
+  it("accepts the hub's own form when the browser sends Origin: null with Sec-Fetch-Site: same-origin", async () => {
+    const w = oauthWorld();
+    const { client_id } = await registerClient(w);
+    const { challenge } = await pkce();
+    const page = await getPage(w, { client_id, code_challenge: challenge });
+    expect(page.res.headers.get("referrer-policy")).toBe("same-origin");
+    const res = await postForm(w, { ...page.fields, decision: "approve", password: OWNER_PASSWORD }, page.jar, { origin: "null", "sec-fetch-site": "same-origin" });
+    expect(res.status).toBe(302);
+  });
+
   it("forged posts: no CSRF cookie, a token for other parameters, an expired form, another origin", async () => {
     const w = oauthWorld();
     const { client_id } = await registerClient(w);
@@ -459,7 +469,7 @@ describe("the approval page refuses", () => {
     expect((await postForm(w, { ...good, state: "s2" }, page.jar)).status).toBe(403);
     expect((await postForm(w, { ...good, csrf: "" }, page.jar)).status).toBe(403);
     expect((await postForm(w, good, page.jar, { origin: "https://evil.example" })).status).toBe(403);
-    expect((await postForm(w, good, page.jar, { origin: "null" })).status).toBe(403);
+    expect((await postForm(w, good, page.jar, { origin: "null", "sec-fetch-site": "cross-site" })).status).toBe(403);
     expect((await postForm(w, good, page.jar, { "sec-fetch-site": "cross-site" })).status).toBe(403);
     // A swapped redirect_uri fails validation before anything else.
     expect((await postForm(w, { ...good, redirect_uri: "https://evil.example/cb" }, page.jar)).headers.get("location")).toBeNull();
