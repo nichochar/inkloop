@@ -41,6 +41,27 @@ source -> typeset -> tablet -> ink -> Done -> interpret -> sinks
 | `skill/inkloop` | Agent skill |
 | `examples/github` | Workflows: explain a PR to the tablet, apply the review |
 
+## Connect an AI client
+
+The hub is an MCP server, so a client needs one URL and no token:
+
+```
+https://inkloop-hub.nicholascharriere.workers.dev/mcp
+```
+
+| Client | How |
+|---|---|
+| Claude Code | `claude mcp add --transport http --scope user inkloop <url>`, then `/mcp` in a session, pick inkloop, Authenticate |
+| claude.ai, Claude Desktop | Settings > Connectors > Add custom connector, paste the URL, Connect |
+| Codex | `codex mcp add inkloop --url <url>`, then `codex mcp login inkloop` |
+| Cursor | `~/.cursor/mcp.json`: `{"mcpServers": {"inkloop": {"url": "<url>"}}}`, then Connect in the MCP settings |
+
+Signing in opens a page on the hub that names the app and what it will be able to do. Enter the owner password and approve. A new app always asks for the password; an app you have approved before is one click for 30 days in the same browser. Read the app name and return address before approving: the name is the app's own claim.
+
+The client then has `send_to_tablet`, `get_status`, `list_items`, `get_review` and `cancel_item`. Tools usually appear in the next session, not the one you signed in from. The agent skill in [`skill/inkloop`](skill/inkloop/SKILL.md) tells an agent how to use them well.
+
+Only Claude Code has been connected to the live hub so far. The CLI signs in the same way: `inkloop login --url <hub>` opens the browser.
+
 ## Quick start (local)
 
 Needs Node 22.18 or later.

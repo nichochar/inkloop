@@ -13,7 +13,7 @@ Both Workers were deployed on 2026-11-29 and the Dropbox round trip works. This 
 | Dropbox | Live: delivery to the tablet folder, and ink pickup by the 5-minute poll |
 | GitHub, Notion, email, webhook sink | Tested against fakes of each API; not yet configured |
 | Manta plugin | Logic unit-tested. Never run on a device; the full build needs a JDK and Android SDK |
-| MCP endpoint and OAuth | Tested in workerd against fakes and the official MCP SDK client (both the 2026-07-28 and 2025 protocols, its OAuth flow with registration and with a client metadata document). `inkloop login` in a browser tested against the hub under `wrangler dev`. **Not yet run on the deployed hub or with a real client** (Claude Code, claude.ai, Codex) |
+| MCP endpoint and OAuth | Tested in workerd against fakes and the official MCP SDK client (both the 2026-07-28 and 2025 protocols, its OAuth flow with registration and with a client metadata document). `inkloop login` in a browser tested against the hub under `wrangler dev`. Live: Claude Code signed in through the approval page on 2026-11-29 and listed items sent by another token. The first real browser exposed a bug the tests missed (the form's own POST arrived with `Origin: null`), now fixed. claude.ai, Codex, Cursor and `inkloop login` against the live hub are untried |
 
 The Manta's reader covers the bottom strip of the page with its own bar, which is why the footer and Done box sit 68 pt up from the bottom edge.
 
@@ -94,7 +94,7 @@ In the Dropbox App Console, add the webhook URL `https://<hub>/v1/hooks/dropbox`
 
 ## 7. AI clients (MCP)
 
-The MCP endpoint is `https://<hub>/mcp` (today `https://inkloop-hub.nicholascharriere.workers.dev/mcp`). Each client discovers the OAuth server from it, opens the approval page, and you enter `OWNER_PASSWORD` once per browser; later approvals are one click. None of these has been tried against the live hub yet.
+The MCP endpoint is `https://<hub>/mcp` (today `https://inkloop-hub.nicholascharriere.workers.dev/mcp`). Each client discovers the OAuth server from it, opens the approval page, and you enter `OWNER_PASSWORD` once per browser; later approvals are one click. A new app always asks for the password, even in a remembered browser. Only Claude Code has been tried against the live hub.
 
 | Client | How |
 |---|---|
