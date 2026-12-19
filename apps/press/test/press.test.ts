@@ -70,6 +70,19 @@ describe("press.typeset over RPC, in workerd, against local R2", () => {
     expect(layout.fields.filter((f) => f.kind === "checkbox")).toHaveLength(7);
   });
 
+  it("ships vector diagrams and keeps an explainer section together in the worker", async () => {
+    const source = "Filler.\n\n".repeat(18) +
+      "## Delivery\n\nFollow item 42.\n\n~~~diagram flow\nClient -> Hub: send\nHub -> Tablet: PDF\n~~~\n\nNotice the last hop.\n\nWhat failed?\n\n~~~answer\n~~~";
+    await store("lesson", "markdown", source);
+    const result = await press.typeset({ ...request("lesson", "markdown"), kind: "explainer" });
+    expect(result).toMatchObject({ pages: 2, warnings: [] });
+    const layout = LayoutMap.parse(await (await E.ARTIFACTS.get(keys.layout("lesson")))!.json());
+    const step = layout.blocks.filter((b) => b.text !== "Filler.");
+    expect(step.map((b) => b.page)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(step[2]).toMatchObject({ type: "diagram", src: { start_line: 41, end_line: 44 } });
+    expect(layout.fields.find((f) => f.kind === "answer")).toMatchObject({ page: 2, rect_pt: { h: 156 } });
+  });
+
   it("typesets HTML and returns the title it found", async () => {
     await store("it2", "html", E.ARTICLE_HTML);
     const result = await press.typeset(request("it2", "html"));

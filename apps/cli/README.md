@@ -57,6 +57,8 @@ Every read command takes `--json`; every command takes `--help`.
 
 ## Develop
 
+To preview a lesson offline, run `node scripts/local.ts typeset examples/diagrams.md private/preview "When a cache slows you down" explainer` from the repo root. Match the title and kind you plan to send. The script writes the PDF, page images and layout map locally.
+
 ```sh
 npm test -w @inkloop/cli         # vitest: commands against an in-process fake hub, the real bin under node,
                                  # and an end-to-end run against the hub Worker under `wrangler dev --local` (~3 s)

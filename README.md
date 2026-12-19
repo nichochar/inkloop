@@ -115,7 +115,9 @@ inkloop review <id> --download ./review
 
 - Markdown, GitHub-flavoured. Keep it under about 10 tablet pages (250 to 300 words each).
 - `- [ ] option` becomes a box you can tick.
-- A fenced block with language `answer` (optionally `lines=6`, and `math` when a formula is expected) becomes a ruled box for a handwritten answer.
+- Start a worked example with a `###` heading. Inkloop moves the whole step to a new page if it fits there. Split longer explanations into self-contained steps.
+- Use a `diagram flow`, `diagram sequence`, `diagram bars` or `diagram sketch` fence for a black-and-white vector figure. Put the takeaway right below it. See [a three-page cache lesson](examples/diagrams.md) and the [drawing syntax](docs/spec.md#52-diagrams-and-page-breaks).
+- An empty `answer` fence gives six ruled lines. Use `answer lines=12` for calculations or sketches, adding `math` when a formula is expected.
 - Maths is LaTeX in `$...$` and `$$...$$`. A formula that cannot be typeset prints as its source; handwritten maths comes back as LaTeX beside the plain reading.
 - Remote images are not fetched. Inline them as `data:` URIs or leave them out.
 

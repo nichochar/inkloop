@@ -165,7 +165,7 @@ export function chunkStatements(statements: Statement[]): Chunk[] {
     const current = chunks.at(-1);
     // Prefer to start a chunk at a heading once a chunk is half full: the forced
     // page break then falls where a new section begins.
-    // Never between an answer box and its question: they must be laid out together to stay on one page.
+    // Never between an answer box and its question.
     const full =
       current && !s.keepWithPrevious && (current.size >= CHUNK_CODE_CHARS || (s.heading && current.size >= CHUNK_CODE_CHARS / 2));
     if (!current || full) chunks.push({ parts: [s.code], size: s.weight, footnotesBefore: s.footnotesBefore });
@@ -220,7 +220,9 @@ function planText(engine: TypstEngine, input: TypesetInput, meta: DocMeta): Plan
     for (let round = 0; ; round++) {
       let emitted: Emitted;
       try {
-        emitted = emit(attempt.parsed.root, { ...attempt.parsed.options, ...attempt.extra, mathSource });
+        emitted = emit(attempt.parsed.root, {
+          ...attempt.parsed.options, ...attempt.extra, mathSource, explainer: input.kind === "explainer",
+        });
       } catch (e) {
         // The emitter recurses over the tree; whatever breaks it, the next attempt is plainer.
         lastError = e;

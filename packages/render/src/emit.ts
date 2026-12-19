@@ -14,6 +14,7 @@ import type {
   Table,
 } from "mdast";
 import type { InlineMath, Math } from "mdast-util-math";
+import { diagram, MAX_DIAGRAMS } from "./diagram.ts";
 import { imageInfo } from "./images.ts";
 import { MAX_DOCUMENT_FORMULAS, MAX_DOCUMENT_MATH_CHARS, texToTypst } from "./math.ts";
 import { BODY_SIZE_PT, TEXT_WIDTH_PT } from "./template.ts";
@@ -65,6 +66,8 @@ export interface Emitted {
 }
 
 export interface EmitOptions {
+  /** Keep individual steps and short sections of a lesson on one page. */
+  explainer?: boolean;
   /** A leading H1 printed as the document title instead of as a heading. */
   titleNode?: Heading;
   /** Promote headings by one level (the title was the only H1). */
@@ -128,6 +131,58 @@ function keepLast(statements: Statement[]): void {
   last.code = `keep(${last.code})`;
 }
 
+// One statement keeps compilation chunk boundaries out of a figure or lesson
+// step. Skip clearly oversized sections so long documents still chunk normally.
+function groupOnPage(statements: Statement[], start: number): void {
+  if (start < 1 || start >= statements.length - 1) return;
+  const parts = statements.slice(start);
+  const weight = parts.reduce((sum, s) => sum + s.weight, 0);
+  if (weight > 40_000) return;
+  const code = `one-page({\n${parts.map((s) => s.code).join("\n")}\n})`;
+  const { heading, footnotesBefore, keepWithPrevious } = parts[0]!;
+  statements.splice(start, parts.length, { heading, footnotesBefore, keepWithPrevious, weight, code });
+}
+
+function isFigure(node: RootContent): boolean {
+  if (node.type !== "code") return false;
+  const lang = node.lang?.toLowerCase() ?? "";
+  return lang === "diagram" || (["", "ascii", "text", "plaintext"].includes(lang) && /[┌┐└┘│─]|[-=]+>|\+--/.test(node.value));
+}
+
+interface Part extends Statement {
+  role?: "step" | "figure" | "paragraph";
+}
+
+// First keep a diagram with its caption, then include its introduction.
+// Finally try the whole section. If a larger group is taller than the page
+// Typst can still move each smaller group intact. Never take a question
+// away from its answer field, or reuse a caption for a second diagram.
+function paginate(parts: Part[]): Statement[] {
+  const out: Part[] = [];
+  let section = -1;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    if (part.heading) {
+      groupOnPage(out, section);
+      section = part.role === "step" ? out.length : -1;
+    }
+    if (part.role !== "figure") {
+      out.push(part);
+      continue;
+    }
+    const start = out.length;
+    const intro = out.at(-1)?.role === "paragraph";
+    out.push(part);
+    if (parts[i + 1]?.role === "paragraph" && !parts[i + 2]?.keepWithPrevious) {
+      out.push(parts[++i]!);
+      groupOnPage(out, start);
+    }
+    if (intro) groupOnPage(out, start - 1);
+  }
+  groupOnPage(out, section);
+  return out;
+}
+
 class Emitter {
   readonly blocks: EmittedBlock[] = [];
   readonly fields: EmittedField[] = [];
@@ -139,6 +194,7 @@ class Emitter {
   #nextCheckbox = 1;
   #nextAnswer = 1;
   #nextImage = 1;
+  #diagrams = 0;
   #imagePixels = 0;
   #footnoteCount = 0;
   #mathChars = 0;
@@ -163,17 +219,27 @@ class Emitter {
     }
     const title = this.options.titleNode;
     const titleBlockId = title ? this.#register(title) : undefined;
-    const statements: Statement[] = [{ code: "title-block()", weight: 0, heading: true, footnotesBefore: 0 }];
+    const statements: Part[] = [{ code: "title-block()", weight: 0, heading: true, footnotesBefore: 0 }];
+    let inStep = !!this.options.explainer;
     for (const node of this.root.children) {
       if (node === title) continue;
+      if (node.type === "heading") inStep = !!this.options.explainer || (node.depth === 3 && this.options.sourceLines !== false);
       const footnotesBefore = this.#footnoteCount;
       const factor = WEIGHT[node.type] ?? 1;
       const codes = this.#topLevel(node);
       const isAnswer = node.type === "code" && node.lang?.toLowerCase() === "answer";
       if (isAnswer && codes.length) keepLast(statements);
+      let role: Part["role"];
+      if (inStep && node.type === "heading") role = "step";
+      else if (codes.length === 1 && node.type === "paragraph") role = "paragraph";
+      else if (codes.length === 1 && isFigure(node)) role = "figure";
       codes.forEach((code, i) => {
+        if (codes.length === 1 && inStep && (node.type === "paragraph" || node.type === "blockquote")) {
+          code = `one-page(${code})`;
+        }
         statements.push({
           code,
+          role,
           weight: code.length * factor,
           heading: node.type === "heading",
           footnotesBefore,
@@ -187,7 +253,7 @@ class Emitter {
       this.warnings.add(`${failures.length - MATH_WARNINGS} more formulas could not be typeset and print as LaTeX source`);
     }
     return {
-      statements,
+      statements: paginate(statements),
       blocks: this.blocks,
       fields: this.fields,
       files: this.files,
@@ -197,12 +263,12 @@ class Emitter {
     };
   }
 
-  #register(node: RootContent): string {
+  #register(node: RootContent, type: string = node.type): string {
     const id = `b${this.#nextBlock++}`;
     const pos = node.position;
     this.blocks.push({
       id,
-      type: node.type,
+      type,
       ...(this.options.sourceLines !== false && pos
         ? { src: { start_line: pos.start.line, end_line: pos.end.line } }
         : {}),
@@ -221,9 +287,25 @@ class Emitter {
         this.#dropHtml(node.value, node.position?.start.line);
         return [];
     }
-    const id = this.#register(node);
+    const drawing = node.type === "code" && node.lang?.toLowerCase() === "diagram" ? this.#diagram(node) : undefined;
+    const id = this.#register(node, drawing ? "diagram" : node.type);
     this.#block = id;
-    return this.#pieces(node).map((code) => `blk(${str(id)}, ${code})`);
+    const pieces = drawing ? [drawing] : this.#pieces(node);
+    return pieces.map((code) => `blk(${str(id)}, ${code})`);
+  }
+
+  #diagram(node: Code): string | undefined {
+    if (++this.#diagrams > MAX_DIAGRAMS) {
+      this.warnings.add(`over ${MAX_DIAGRAMS} diagrams in the document; printed the rest as source`);
+      return;
+    }
+    try {
+      return diagram(node.meta ?? "", node.value);
+    } catch (error) {
+      const where = node.position ? ` on line ${node.position.start.line}` : "";
+      const why = error instanceof Error ? error.message : "invalid drawing";
+      this.warnings.add(`could not draw diagram${where} (${why}); printed its source`);
+    }
   }
 
   /**
@@ -272,7 +354,7 @@ class Emitter {
     const label = lang ? str(lang.slice(0, 40)) : "none";
     const text = breakLongWords(value.replace(/\t/g, "    "));
     const runs = groupBySize(splitLines(text, RUN_CODE), RUN_CODE, (l) => l.length + 1).map((lines) => lines.join("\n"));
-    if (runs.length === 1) return [`codeblock(${label}, ${str(runs[0]!)})`];
+    if (runs.length === 1) return [`one-page(codeblock(${label}, ${str(runs[0]!)}))`];
     return runs.map((r, i) => `codeblock(${label}, ${str(r)}, first: ${i === 0}, last: ${i === runs.length - 1})`);
   }
 
@@ -394,7 +476,7 @@ class Emitter {
   #code(node: Code): string {
     if (node.lang?.toLowerCase() === "answer") {
       const m = /(?:^|\s)lines\s*=\s*(\d+)/.exec(node.meta ?? "");
-      const lines = Math.max(1, Math.min(MAX_ANSWER_LINES, m ? Number(m[1]) : 4));
+      const lines = Math.max(1, Math.min(MAX_ANSWER_LINES, m ? Number(m[1]) : 6));
       const label = node.value.trim();
       const id = `ans${this.#nextAnswer++}`;
       const math = /(?:^|\s)math(?:\s|$)/i.test(node.meta ?? "");

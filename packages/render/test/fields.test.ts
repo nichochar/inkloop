@@ -62,7 +62,7 @@ describe("field rectangles match the rendered pixels", async () => {
       expect(a.rect_pt.x).toBeCloseTo(MARGIN_PT.left, 5);
       expect(a.rect_pt.x + a.rect_pt.w).toBeCloseTo(TEXT_RIGHT_EDGE_PT, 5);
     }
-    expect(answers.map((a) => a.rect_pt.h)).toEqual([3 * ANSWER_LINE_PT, 4 * ANSWER_LINE_PT, 2 * ANSWER_LINE_PT]);
+    expect(answers.map((a) => a.rect_pt.h)).toEqual([3 * ANSWER_LINE_PT, 6 * ANSWER_LINE_PT, 2 * ANSWER_LINE_PT]);
   });
 
   it("ticks a pre-checked box and leaves the others empty", () => {

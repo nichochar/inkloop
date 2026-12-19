@@ -6,11 +6,13 @@
  */
 export const DOCUMENT_CONTRACT = `- **Short.** Aim for under 10 tablet pages (about 250-300 words each, so under ~3000 words). Cut background Nicholas already knows.
 - Markdown with clear \`##\` headings: he anchors notes to them. Short paragraphs, plain tables, code only where it matters.
-- **No remote images**: they are not fetched. Inline small ones as \`data:\` URIs or leave them out. Mermaid and other diagram code prints as plain code.
+- **One idea per page or less.** Start each worked example or explanation with a \`###\` heading. Keep its setup, figure and takeaway together. Inkloop moves the whole section to a fresh page when needed if it fits there. Split longer ideas into named steps yourself.
+- **Draw diagrams** with a top-level Markdown fence. Use \`diagram flow\` for paths and decisions, or \`diagram sequence\` for messages over time. Write one connection per line, e.g. \`Client -> Hub: POST /items\` and \`Hub --> Client: 202\` (dashed). Reuse names exactly. Use \`diagram bars\` for comparisons (one \`Cache hit: 8 ms\` per line, same unit) or \`diagram sketch\` for geometry (300 wide, origin top left, e.g. \`line 40 90 160 10 160 90 40 90\`, \`label 100 103 base\`). Keep labels short. Put the sentence that explains what to notice immediately below the fence. Avoid ASCII art and Mermaid.
+- **No remote images** are fetched. Inline small ones as \`data:\` URIs or leave them out.
 - **Maths** is LaTeX: \`$...$\` inline (no space just inside the dollars, so \`$5 and $10\` stays prose) and \`$$...$$\` for display. Fractions, roots, sums, integrals, matrices, \`cases\`, \`aligned\`, \`\\text\`, \`\\mathbb\` and the usual symbols work; macros (\`\\newcommand\`), colour and \`\\boxed\` do not. A formula that cannot be typeset prints as its LaTeX source.
 - To ask questions, give him something to write in:
   - \`- [ ] option\` (a GFM task list item) becomes a tickable box. Good for choices and approvals.
-  - An empty fenced code block whose language is \`answer\` becomes a ruled handwriting box; \`answer lines=N\` sets its height, and \`answer math\` says a formula is expected. Put it right after the question it answers.
+  - Put an empty \`answer\` fence right after its question for six ruled handwriting lines. Give calculations and sketches twelve lines with \`answer lines=12\`. Add \`math\` when expecting a formula.
 - Every page gets a Done box automatically; do not add one.
 - Put the decision you need first. Number questions so his answers are easy to match.`;
 

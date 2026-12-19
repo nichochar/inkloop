@@ -78,11 +78,11 @@ items/<itemId>/reviews/<reviewId>/notes.md
 - PDF: each page placed onto a Manta page beside the note margin, scaled to fit.
 - Page: 460.8 x 614.4 pt (3:4; 1920 x 2560 px at 0.24 pt per px). Margins 36 pt, right margin 110 pt for notes. High-contrast serif, no mid-greys.
 - Every page footer: doc id, "Page n of N", and a **Done box**.
-- Fields: GFM task-list items (`- [ ]`) are checkbox fields. A fenced block with language `answer` is a ruled answer box (`lines=N` in the info string; `math` marks it as expecting a formula, recorded as `math: true` on the layout field and passed to the transcription prompt). An answer box stays on the page of the block just before it (its question), as a heading stays with what follows.
+- GFM task-list items (`- [ ]`) are checkbox fields. An `answer` fence gives six ruled lines by default. `lines=N` sets the count explicitly (1 to 20). `math` marks the field as expecting a formula, recorded as `math: true` and passed to the transcription prompt. An answer box stays with the block just before it (its question) when the pair fits.
 - Maths (5.1 below): LaTeX in `$...$` and `$$...$$`, typeset by Typst with New Computer Modern Math.
 - Layout map (`layout.json`): page count and size, blocks (id, page, y-range, source lines, plain text), fields (id, kind, page, rect, label). Types in `packages/core`.
 - No remote fetches during typesetting. Images must be inlined by the source.
-- Diagrams (Mermaid, Graphviz) are out of the first build; fenced diagram source prints as code.
+- Top-level `diagram` fences draw high-contrast vector figures with selectable text (5.2 below).
 
 ### 5.1 Maths
 
@@ -93,6 +93,21 @@ items/<itemId>/reviews/<reviewId>/notes.md
 - **Failing soft.** A formula that does not convert or breaks a limit prints as its LaTeX source (inline: code type; display: a code block labelled "LaTeX, not typeset") with a warning naming its source line. A formula that converts but that Typst rejects is found from the compile error: every formula is emitted on a line of its own behind a `/*mN*/` marker, so the error's line names it; that formula prints as source and the document compiles again (up to 6 rounds per attempt, one extra compile per bad formula, none when all compile). An error that cannot be traced falls back to printing every formula as source, then to the existing fallbacks.
 - **Layout.** Display maths is its own block (type `math`, with source lines; its text is the LaTeX in `$$`). It is set at its natural width when it fits; shrunk down to 75% when it does not; wider still, set as display-style inline maths that breaks after relations and operators, shrunk only as far as its widest unbreakable part needs and clipped as a last resort so nothing reaches the note margin. Each of these adds a warning. Inline maths sits in its line (Typst raises the line only as much as a fraction needs). Maths works in headings, lists, task items, table cells, quotes and footnotes; block text keeps the LaTeX in `$...$`.
 - **Font.** New Computer Modern Math, Book weight (darker strokes for e-ink), set at 1.08 em to match Literata's x-height. GUST Font License, recorded in `packages/render/wasm/fonts/GUST-NewCMMath.txt`.
+
+### 5.2 Diagrams and page breaks
+
+Put a [diagram](../examples/diagrams.md) in its own Markdown fence with one instruction per line. Put the takeaway in the paragraph immediately below it.
+
+| Fence | Contents |
+|---|---|
+| `diagram flow` | One `Source -> Destination: label` per line. Labels are optional. Reuse names to branch or join. Dagre positions nodes and routes edges from top to bottom. Use `diagram flow lr` for left to right. Up to 10 nodes and 12 connections. |
+| `diagram sequence` | Same connections in time order. First mention sets column order. Use 2 to 4 participants and up to 12 messages. Both modes take `->` for solid arrows and `-->` for dashed arrows. |
+| `diagram bars` | Up to 12 rows like `Hit: 10 ms`, all nonnegative decimals with the same unit. Bar lengths start at zero and scale to the largest value. |
+| `diagram sketch` | Up to 48 lines on a canvas 300 points wide and up to 380 high. The origin is at the top left. `line`, `dash` and `arrow` take 2 to 17 pairs of x and y coordinates. Also `circle x y radius`, `dot x y`, `label x y text` (centred) and `box left top width height text`. |
+
+Press draws only built-in Typst shapes and escaped literal text. It accepts no diagram scripts, raw SVG or external resources. The layout block has type `diagram`, the original fence's source lines and its contents for matching handwritten notes. An unsupported or excessive drawing prints as code with a warning. Limits include 3,000 characters and 110 drawing operations per figure and 40 diagrams per document. Mermaid and Graphviz stay plain code.
+
+Typst measures short code blocks, including older ASCII diagrams, at the actual column width. It also measures figures with captions and introductory paragraphs, and Markdown sections starting at `###` up to the next heading. For `kind: explainer` this applies to every heading level and to individual paragraphs and blockquotes. A group that fits a fresh page moves intact if needed. Larger groups flow at their internal boundaries, keeping smaller groups intact when possible. Very long blocks and sections still use the bounded compilation chunks. Every block inside a group keeps its own source range and ink targets.
 
 ## 6. Ink
 
@@ -211,4 +226,4 @@ Defaults: review -> pull only; read -> `notion`, falling back to `dropbox_folder
 
 ## 12. Out of the first build
 
-Notifications, diagrams, digests, change bars between revisions, a web UI. Deployment to the Cloudflare account and DNS changes are left for Nicholas to trigger.
+Notifications, digests, change bars between revisions, a web UI. Deployment to the Cloudflare account and DNS changes are left for Nicholas to trigger.

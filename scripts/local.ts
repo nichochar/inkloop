@@ -2,7 +2,7 @@
 /**
  * Offline loop for testing on the real tablet, with nothing deployed:
  *
- *   node scripts/local.ts typeset <file.md|.html|.txt|.pdf> <outdir> [title]
+ *   node scripts/local.ts typeset <file.md|.html|.txt|.pdf> <outdir> [title] [kind]
  *     -> <outdir>/<Title> [<docid>].pdf (copy this to the tablet), layout.json, pages/pNNN.png
  *
  *   node scripts/local.ts analyze <outdir> <file.pdf.mark>
@@ -12,14 +12,14 @@
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { deviceFilename, LayoutMap, newDocId, sha256Hex, type ContentType } from "@inkloop/core";
+import { deviceFilename, Kind, LayoutMap, newDocId, sha256Hex, type ContentType } from "@inkloop/core";
 import { analyzePage, annotatedPdf, assembleRegions, decodePage, MarkFile, renderOverview } from "@inkloop/ink";
 import { TypstEngine, typeset } from "@inkloop/render";
 
 const pad = (n: number): string => String(n).padStart(3, "0");
 const TYPES: Record<string, ContentType> = { ".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html", ".txt": "text", ".pdf": "pdf" };
 
-async function cmdTypeset(file: string, outdir: string, title?: string): Promise<void> {
+async function cmdTypeset(file: string, outdir: string, title?: string, kind: Kind = "document"): Promise<void> {
   const contentType = TYPES[extname(file).toLowerCase()];
   if (!contentType) throw new Error(`unsupported file type: ${file}`);
   const wasm = readFileSync(new URL("../packages/render/wasm/inkloop_typst.wasm", import.meta.url));
@@ -32,7 +32,7 @@ async function cmdTypeset(file: string, outdir: string, title?: string): Promise
     {
       docId,
       title: title ?? "",
-      kind: "document",
+      kind,
       profile: "review",
       revision: 1,
       date: new Date().toISOString().slice(0, 10),
@@ -82,10 +82,10 @@ async function cmdAnalyze(outdir: string, markPath: string): Promise<void> {
   console.log(`wrote ${reviewDir}`);
 }
 
-const [cmd, a, b, c] = process.argv.slice(2);
-if (cmd === "typeset" && a && b) await cmdTypeset(a, b, c);
+const [cmd, a, b, c, d] = process.argv.slice(2);
+if (cmd === "typeset" && a && b) await cmdTypeset(a, b, c, d === undefined ? undefined : Kind.parse(d));
 else if (cmd === "analyze" && a && b) await cmdAnalyze(a, b);
 else {
-  console.error("usage: node scripts/local.ts typeset <file> <outdir> [title] | analyze <outdir> <file.pdf.mark>");
+  console.error("usage: node scripts/local.ts typeset <file> <outdir> [title] [kind] | analyze <outdir> <file.pdf.mark>");
   process.exit(2);
 }

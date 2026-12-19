@@ -166,6 +166,26 @@ export function preamble(meta: DocMeta): string {
 // (paragraph spacing), the same a bare paragraph gets.
 #let keep(body) = block(sticky: true, breakable: true, body)
 
+// Measure at the full column width, independent of space left on this page.
+// Keep the original flow (and its smaller, independently kept parts) if the
+// group would overflow even on an empty page.
+#let one-page(body) = context {
+  if measure(body, width: ${pt(TEXT_WIDTH_PT)}).height <= ${pt(TEXT_HEIGHT_PT)} {
+    block(width: 100%, breakable: false, body)
+  } else { body }
+}
+
+// Coordinates in a diagram are relative to a fixed, unbreakable canvas.
+// Measure with the actual print font, including any fallback glyphs.
+#let diagram-text(x, y, w, size, s, bold: false, inverse: false, anchor: center) = context {
+  let label = text(size: size, weight: if bold { "bold" } else { "regular" }, fill: if inverse { white } else { ink }, s)
+  let natural = measure(label)
+  let k = calc.min(1, w / calc.max(1pt, natural.width))
+  let offset = if anchor == left { 0pt } else if anchor == right { natural.width } else { natural.width / 2 }
+  place(top + left, dx: x - k * offset, dy: y - k * natural.height / 2,
+    scale(k * 100%, origin: top + left, label))
+}
+
 // A long block comes in pieces (first/last) that join without a seam: no
 // spacing between them, rounded corners and padding only at the ends, and the
 // gap between pieces equal to the leading inside one.

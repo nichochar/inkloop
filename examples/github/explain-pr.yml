@@ -76,7 +76,7 @@ jobs:
                  **1. Should the retry limit be configurable?**
                  - [ ] Yes
                  - [ ] No
-                 ```answer lines=3
+                 ```answer
                  ```
             Rules: at most about 2500 words (under 10 tablet pages); no images, no links needed to
             understand the text, no HTML; do not paste the whole diff. Do not add a "Done" box.

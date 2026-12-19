@@ -1,7 +1,8 @@
 ---
 name: explain-on-tablet
 description: Writes an explanation of anything (a code change, PR, system, paper, or a topic like trigonometry) as a short pen-and-paper lesson for the user's e-ink tablet, with a quiz answered by hand, sends it with inkloop, and later marks the handwritten answers and re-explains what was unclear. Use when the user asks to explain, teach or walk through something "on the tablet", "on the Supernote", "on paper" or "for a pen review", or asks to pick up or mark a lesson that was sent this way. For an on-screen HTML explanation of a diff, use explain-diff instead.
-compatibility: Needs the inkloop skill or inkloop MCP tools to send and to pick up.
+metadata:
+  compatibility: Needs the inkloop skill or inkloop MCP tools to send and to pick up.
 ---
 
 # Explain on the tablet
@@ -17,7 +18,7 @@ This skill covers what to write and what to do with the answers. Sending and fet
 
 ## 2. Write the lesson
 
-Markdown, **6 to 8 tablet pages**, roughly 1,500 to 2,000 words including the quiz. One long lesson is worse than two short ones: split a big subject and send part one.
+Markdown, **6 to 8 tablet pages** including the quiz. Budget most of a page for each twelve-line answer. Cut prose to make room for diagrams and space to work. Split a bigger subject into two lessons and send part one.
 
 Four sections, in this order, each under its own `##` heading:
 
@@ -28,15 +29,50 @@ Four sections, in this order, each under its own `##` heading:
 
 Write with the clarity and flow of Martin Kleppmann: classic style, concrete before abstract, smooth transitions between sections. Define a term the first time it appears.
 
-**What the tablet can show.** There is no colour, no images, no HTML and no interactivity.
+**Keep each explanation on one page.** Give each worked step a short `###` heading, then its setup, diagram or calculation, and takeaway. Inkloop measures the section up to the next heading and moves it intact to a fresh page if it fits. A longer section can still split. Aim for one figure and about 80 words per step. Split a long derivation at a meaningful intermediate result, then repeat that result at the start of the next step. Never make him flip back to read a key or compare two halves of a drawing.
 
-- **Diagrams:** a small diagram drawn with box-drawing characters inside a code block works well. Keep lines to 70 characters. Put example data in it. Reuse one or two diagram shapes through the lesson. Otherwise use a table or a numbered list.
+**Draw the intuition.** When the idea involves a path, timing, scale or shape, show it with a top-level `diagram` fence. Inkloop draws crisp black-and-white vectors. Pick the view that answers his question. Reuse the same example data and labels in the walkthrough. Put one sentence directly under the fence that tells him what to trace, compare or predict. Leave out ASCII art, Mermaid, HTML and remote images.
 
-  ```
-  ┌────────┐  POST /items   ┌───────┐
-  │ client │ ─────────────▶ │  hub  │
-  └────────┘  {title, md}   └───────┘
-  ```
+Use `diagram flow` for branches or dependencies. Write one connection per line. Repeated names connect automatically. A trailing question mark gives a decision rounded ends. Use `diagram flow lr` for a short left-to-right chain.
+
+~~~diagram flow
+In cache? -> Use copy: yes
+In cache? -> Fetch article: no
+Fetch article -> Reply
+Use copy -> Reply
+~~~
+
+Trace the **no** branch. Even when the cache is empty, the reader has already paid for the lookup.
+
+Use `diagram sequence` for a conversation in time. The first mention of each participant sets the column order. Use two to four participants with short names. Solid `->` and dashed `-->` arrows work in both modes. Aim for six or fewer connections, with at most twelve.
+
+~~~diagram sequence
+Reader -> Cache: Ask for page
+Cache -> Origin: Fetch
+Origin --> Cache: Article
+Cache --> Reader: 50 ms total
+~~~
+
+Use `diagram bars` for magnitudes. Give each row a name and a nonnegative value in the same unit.
+
+~~~diagram bars
+Cache hit: 10 ms
+No cache: 40 ms
+Cache miss: 50 ms
+~~~
+
+Use `diagram sketch` for geometry, annotated graphs and spatial relationships. Coordinates run right and down from the top left, from 0 to 300 across and up to 380 down. Height follows the drawing. `line`, `dash` and `arrow` take pairs of x and y coordinates. Other commands are `dot x y`, `circle x y radius`, `box left top width height text` and `label x y text` (centred). Leave space around labels. Keep formulas in the accompanying Markdown.
+
+~~~diagram sketch
+line 70 140 230 140 230 20 70 140
+line 218 140 218 128 230 128
+label 150 154 4
+label 244 80 3
+label 142 70 5
+label 99 130 θ
+~~~
+
+**Other tools on the page**
 
 - **Maths:** write LaTeX, `$\sin^2\theta + \cos^2\theta = 1$` inline and `$$...$$` on its own lines for a display formula. A derivation goes in one display block with `\begin{aligned} ... &= ... \\ ... \end{aligned}`, one step per line. Matrices, `cases`, `\frac`, `\sqrt`, sums and integrals all work; `\newcommand`, colour and `\boxed` do not, and a formula that cannot be typeset prints as its LaTeX source. Keep display formulas short: the column is narrow, and a long one is shrunk or broken across lines. Unicode in plain text (sin²θ, √2) still works for a passing mention.
 - **Code:** short excerpts, 15 lines at most each, with the changed lines only.
@@ -50,7 +86,7 @@ Write with the clarity and flow of Martin Kleppmann: classic style, concrete bef
 Five questions of medium difficulty: answerable only by someone who understood the substance, with no trick questions. Number them Q1 to Q5. Mix the two forms:
 
 - **Multiple choice** (three of the five): one question, three or four options as task-list items, exactly one correct. Wrong options should be mistakes a person would really make.
-- **Written** (two of the five): a question that needs a sentence, a small calculation or a sketch, followed directly by an answer box. Give room to work: `lines=4` for a sentence, `lines=8` for a calculation. When the answer is a formula or a derivation, add `math` (`answer lines=8 math`) so the models reading his answer expect a formula. Handwritten maths comes back as LaTeX beside the plain reading either way.
+- **Written** (two of the five). Put an empty answer fence directly after the question. Allow six lines for a sentence (plain `answer`) and twelve for a calculation or sketch (`answer lines=12`). Add `math` for a formula or derivation so the models reading his answer expect a formula. Handwritten maths comes back as LaTeX beside the plain reading either way.
 
 ```markdown
 **Q2. The hub restarts halfway through a delivery. What happens to it?**
@@ -61,11 +97,11 @@ Five questions of medium difficulty: answerable only by someone who understood t
 
 **Q4. Work out $\sin\theta$ for a right triangle with legs 3 and 4, $\theta$ opposite the 3.**
 
-~~~answer lines=8 math
+~~~answer lines=12 math
 ~~~
 ```
 
-End with one open box: **"What is still unclear?"** with `lines=5`.
+End with **"What is still unclear?"** and an `answer lines=8` box.
 
 **Do not print the answers.** Put the answer key in the item's context so it comes back with the review, whichever session picks it up: for each question, the correct option's text or the expected answer, and one line on why. Keep it short.
 
@@ -95,8 +131,8 @@ If the review has no quiz answers at all, he read without doing the quiz: answer
 
 ## Checks before sending
 
-- The lesson would fit in about 8 pages (count the words).
+- Each step makes sense on one page. If the local checkout is available, preview with `node scripts/local.ts typeset lesson.md <outdir> "<same title as send>" explainer` from its root. Inspect the page images, split any step that runs over and fix diagram warnings before sending.
 - No answers, hints or "correct" labels in the document; the key is in the context.
 - Every answer box sits directly under its question.
-- No images, links he must follow, HTML or Mermaid. Maths is in `$...$` or `$$...$$`, with no macros.
+- Each diagram uses a supported fence with short labels and a takeaway right below it. No links he must follow. Maths is in `$...$` or `$$...$$`, with no macros.
 - Each multiple-choice question has exactly one correct option.
