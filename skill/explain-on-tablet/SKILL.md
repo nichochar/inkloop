@@ -35,6 +35,7 @@ Write with the clarity and flow of Martin Kleppmann: classic style, concrete bef
 
 Use `diagram flow` for branches or dependencies. Write one connection per line. Repeated names connect automatically. A trailing question mark gives a decision rounded ends. Use `diagram flow lr` for a short left-to-right chain.
 
+```markdown
 ~~~diagram flow
 In cache? -> Use copy: yes
 In cache? -> Fetch article: no
@@ -43,9 +44,11 @@ Use copy -> Reply
 ~~~
 
 Trace the **no** branch. Even when the cache is empty, the reader has already paid for the lookup.
+```
 
 Use `diagram sequence` for a conversation in time. The first mention of each participant sets the column order. Use two to four participants with short names. Solid `->` and dashed `-->` arrows work in both modes. Aim for six or fewer connections, with at most twelve.
 
+```markdown
 ~~~diagram sequence
 Reader -> Cache: Ask for page
 Cache -> Origin: Fetch
@@ -53,16 +56,24 @@ Origin --> Cache: Article
 Cache --> Reader: 50 ms total
 ~~~
 
+On a hit, the two arrows between Cache and Origin disappear.
+```
+
 Use `diagram bars` for magnitudes. Give each row a name and a nonnegative value in the same unit.
 
+```markdown
 ~~~diagram bars
 Cache hit: 10 ms
 No cache: 40 ms
 Cache miss: 50 ms
 ~~~
 
+Compare the bottom two bars. A miss costs 10 ms more than going straight to the origin.
+```
+
 Use `diagram sketch` for geometry, annotated graphs and spatial relationships. Coordinates run right and down from the top left, from 0 to 300 across and up to 380 down. Height follows the drawing. `line`, `dash` and `arrow` take pairs of x and y coordinates. Other commands are `dot x y`, `circle x y radius`, `box left top width height text` and `label x y text` (centred). Leave space around labels. Keep formulas in the accompanying Markdown.
 
+```markdown
 ~~~diagram sketch
 line 70 140 230 140 230 20 70 140
 line 218 140 218 128 230 128
@@ -71,6 +82,9 @@ label 244 80 3
 label 142 70 5
 label 99 130 θ
 ~~~
+
+Start at θ and look across the triangle. The opposite side is 3 and the hypotenuse is 5, so $\sin\theta = 3/5$.
+```
 
 **Other tools on the page**
 
